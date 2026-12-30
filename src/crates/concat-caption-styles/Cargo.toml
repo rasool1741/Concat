@@ -1,0 +1,9 @@
+[package]
+name = "concat-caption-styles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Concat's independent caption-style engine: complete, coherent caption looks"
+
+[dependencies]

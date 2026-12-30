@@ -32,6 +32,7 @@ mod ui {
 }
 
 mod batch_volume;
+mod caption_styles;
 mod chips;
 mod dock;
 mod fonts;
@@ -2056,41 +2057,23 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_captions_voxa_language_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::VoxaLanguageChanged(index)));
     }));
-    app.on_captions_motion_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::MotionChanged(index)));
-    }));
-    app.on_captions_apply_motion(on_window!(|state| {
-        state.handle(Msg::Captions(CaptionsMsg::ApplyMotion));
-    }));
-    app.on_captions_speed_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::SpeedChanged(index)));
-    }));
-    app.on_captions_intensity_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::IntensityChanged(index)));
-    }));
-    app.on_captions_category_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::CategoryChanged(index)));
-    }));
     app.on_captions_sample_edited(on_window!(|state, text: SharedString| {
         state.handle(Msg::Captions(CaptionsMsg::SampleEdited(text.to_string())));
     }));
-    app.on_captions_style_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::StyleChanged(index)));
+    app.on_captions_open_gallery(on_window!(|state| {
+        state.handle(Msg::Captions(CaptionsMsg::GalleryOpen));
     }));
-    app.on_captions_apply_style(on_window!(|state| {
-        state.handle(Msg::Captions(CaptionsMsg::ApplyStyle));
+    app.on_captions_gallery_closed(on_window!(|state| {
+        state.handle(Msg::Captions(CaptionsMsg::GalleryClosed));
     }));
-    app.on_captions_highlight_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::HighlightChanged(index)));
+    app.on_captions_gallery_category_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::GalleryCategoryChanged(index)));
     }));
-    app.on_captions_apply_highlight(on_window!(|state| {
-        state.handle(Msg::Captions(CaptionsMsg::ApplyHighlight));
+    app.on_captions_gallery_style_picked(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::StylePicked(index)));
     }));
-    app.on_captions_font_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::Captions(CaptionsMsg::FontChanged(index)));
-    }));
-    app.on_captions_apply_font(on_window!(|state| {
-        state.handle(Msg::Captions(CaptionsMsg::ApplyFont));
+    app.on_captions_gallery_sample_edited(on_window!(|state, text: SharedString| {
+        state.handle(Msg::Captions(CaptionsMsg::SampleEdited(text.to_string())));
     }));
     app.on_captions_begin(on_window!(|state| {
         state.handle(Msg::Captions(CaptionsMsg::Begin));

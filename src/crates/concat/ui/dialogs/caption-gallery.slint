@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer and Concat contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { Button, Field, Modal } from "../primitives/modal.slint";
+import { ThinScrollbar } from "../primitives/scrollbar.slint";
+import { CaptionStylePreview, CaptionStyleCard } from "caption-style.slint";
+
+// The caption-style gallery: a standalone page of complete looks.
+//
+// Every card is a live preview of one style of the independent engine
+// (concat-caption-styles): its face, colours, outline, plate, entrance
+// motion, word light and placement, played on a sample sentence. One click
+// on a card picks the whole style, remembers it for new captions and, when
+// the timeline has captions, dress them in it at once. The page is its own
+// dialog so it can be opened from the Captions sheet without leaving the
+// transcription controls behind, and the sheet itself no longer splits the
+// look into motion, font, highlight and style rows.
+
+export struct CaptionGalleryData {
+    open: bool,
+    /// The shelf filter: "All styles" and then the shelves.
+    categories: [string],
+    category: int,
+    /// The styles on the current shelf, in order.
+    cards: [CaptionStylePreview],
+    /// Row in `cards` of the chosen style; -1 if none is chosen.
+    selected: int,
+    /// The chosen style as the big stage plays it, with the sheet's
+    /// placement and size rows and the sample being typed.
+    current: CaptionStylePreview,
+    /// The sample sentence, as typed.
+    sample: string,
+    /// The timeline has at least one caption for a pick to dress.
+    has-captions: bool,
+}
+
+/// The big live preview and the sample field beside the grid, or above it
+/// on a narrow window.
+component GalleryStage inherits VerticalLayout {
+    in property <CaptionStylePreview> current;
+    in property <string> sample;
+    in property <bool> live: false;
+    in property <length> stage-height: 216px;
+    in property <length> stage-unit: 36px;
+    callback sample-edited(text: string);
+
+    spacing: 8px;
+    alignment: start;
+
+    CaptionStyleCard {
+        p: root.current;
+        selectable: false;
+        unit: root.stage-unit;
+        live: root.live;
+        height: root.stage-height;
+    }
+
+    Text {
+        text: root.current.name;
+        color: Theme.fg;
+        font-size: Theme.fs-xl;
+        font-weight: Theme.weight-display;
+    }
+
+    Field {
+        value: root.sample;
+        placeholder: I18n.t("captions.samplePlaceholder");
+        edited(text) => { root.sample-edited(text); }
+    }
+}
+
+/// The scrolling, two-column wall of live style cards.
+component GalleryGrid inherits Rectangle {
+    in property <[CaptionStylePreview]> cards;
+    in property <int> selected;
+    in property <bool> live: false;
+    callback style-picked(slot: int);
+
+    background: Theme.well;
+    border-radius: Theme.r;
+    clip: true;
+
+    property <length> card-w: max(96px, (self.width - 20px - 8px) / 2);
+    property <length> card-h: 128px;
+    property <length> gap: 8px;
+    property <float> pairs: Math.ceil(root.cards.length * 0.5);
+    property <length> content-h: root.pairs * (root.card-h + root.gap) - root.gap + 6px;
+
+    grid := Flickable {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 20px;
+        height: parent.height - 12px;
+        content-width: self.width;
+        content-height: max(self.height, parent.content-h);
+        interactive: parent.content-h > self.height;
+
+        for card[index] in root.cards: CaptionStyleCard {
+            x: Math.mod(index, 2) * (root.card-w + root.gap);
+            y: Math.floor(index / 2) * (root.card-h + root.gap);
+            width: root.card-w;
+            height: root.card-h;
+            p: card;
+            selectable: true;
+            selected: card.slot == root.selected;
+            live: root.live;
+            unit: 20px;
+            picked => { root.style-picked(card.slot); }
+        }
+    }
+
+    ThinScrollbar {
+        x: parent.width - self.width - 2px;
+        y: 6px;
+        height: parent.height - 12px;
+        viewport: parent.height - 12px;
+        content: max(parent.height - 12px, root.content-h);
+        offset: -grid.content-y;
+        scrolled(to) => { grid.content-y = -to; }
+    }
+}
+
+export component CaptionGallery inherits Modal {
+    in property <CaptionGalleryData> data;
+    callback category-changed(index: int);
+    callback style-picked(index: int);
+    callback sample-edited(text: string);
+
+    open: root.data.open;
+    title: I18n.t("captions.styleGallery");
+    glyph: Glyph.text-mark;
+    surface-width: 960px;
+    surface-height: 600px;
+    dismissable: true;
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: 16px;
+        padding-top: 2px;
+        spacing: 10px;
+
+        // The shelf filter: a row of pills that scrolls sideways when the
+        // window is too narrow for all of them.
+        Rectangle {
+            height: 30px;
+            background: transparent;
+            clip: true;
+
+            pills := Flickable {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                content-width: max(self.width, pill-row.preferred-width);
+                content-height: self.height;
+                interactive: pill-row.preferred-width > self.width;
+
+                pill-row := HorizontalLayout {
+                    x: 0;
+                    y: 3px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    spacing: 6px;
+
+                    for cat[index] in root.data.categories: Rectangle {
+                        width: cat-label.preferred-width + 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: index == root.data.category ? Theme.accent-soft : Theme.field;
+                        border-width: 1px;
+                        border-color: index == root.data.category ? Theme.accent : Theme.line;
+
+                        cat-label := Text {
+                            text: cat;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            font-size: Theme.fs-sm;
+                            font-weight: Theme.weight-title;
+                            color: index == root.data.category ? Theme.fg : Theme.fg-muted;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.category-changed(index); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.width < 760px: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            GalleryStage {
+                current: root.data.current;
+                sample: root.data.sample;
+                live: root.data.open;
+                stage-height: 150px;
+                stage-unit: 28px;
+                sample-edited(text) => { root.sample-edited(text); }
+            }
+
+            GalleryGrid {
+                vertical-stretch: 1;
+                cards: root.data.cards;
+                selected: root.data.selected;
+                live: root.data.open;
+                style-picked(slot) => { root.style-picked(slot); }
+            }
+        }
+
+        if root.width >= 760px: HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+
+            GalleryStage {
+                horizontal-stretch: 4;
+                current: root.data.current;
+                sample: root.data.sample;
+                live: root.data.open;
+                sample-edited(text) => { root.sample-edited(text); }
+            }
+
+            GalleryGrid {
+                horizontal-stretch: 6;
+                cards: root.data.cards;
+                selected: root.data.selected;
+                live: root.data.open;
+                style-picked(slot) => { root.style-picked(slot); }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: root.data.has-captions
+                    ? I18n.t("captions.galleryHint")
+                    : I18n.t("captions.galleryNoCaptions");
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+
+            Button {
+                label: I18n.t("captions.done");
+                primary: true;
+                clicked => { root.closed(); }
+            }
+        }
+    }
+}

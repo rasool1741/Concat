@@ -27,7 +27,9 @@ import { ModelData, SettingsData, SettingsDialog, SystemFactData } from "dialogs
 import { ProjectDialog, ProjectSheetData } from "dialogs/project.slint";
 import { RelinkDialog, RelinkData, MissingMediaItem } from "dialogs/relink.slint";
 import { ConfirmData, ConfirmDialog } from "dialogs/confirm.slint";
-import { CaptionsDialog, CaptionsPreview, CaptionsSheetData } from "dialogs/captions.slint";
+import { CaptionsDialog, CaptionsSheetData } from "dialogs/captions.slint";
+import { CaptionGallery, CaptionGalleryData } from "dialogs/caption-gallery.slint";
+import { CaptionStylePreview } from "dialogs/caption-style.slint";
 import { SpeechDialog, SpeechSheetData } from "dialogs/speech.slint";
 import { AvatarData } from "primitives/avatar.slint";
 import { VoiceoverData, VoiceoverPanel } from "dialogs/voiceover.slint";
@@ -65,7 +67,7 @@ export {
     SelectedClipData, SelectedTransitionData, StageGuideData, StageItemData, TextAlignment, TimelineTabData,
     TimelineTool, TrackData, TrackSize, MenuItemData, MenuRow, ExportData, ExportPhase, ModelData, SettingsData,
     ChipOption, RecentProjectData, StartData, SystemFactData, ToastData, ProjectSheetData,
-    CaptionsPreview, CaptionsSheetData, SpeechSheetData, VoiceoverData, SoundCardData, Sounds, VoiceCardData,
+    CaptionStylePreview, CaptionGalleryData, CaptionsSheetData, SpeechSheetData, VoiceoverData, SoundCardData, Sounds, VoiceCardData,
 }
 
 export component App inherits Window {
@@ -120,7 +122,7 @@ export component App inherits Window {
     }
     property <bool> sheet-open: root.export.open || root.settings.open
         || root.project-sheet.open || root.captions.open || root.speech.open
-        || root.start.composing;
+        || root.caption-gallery.open || root.start.composing;
     changed sheet-open => {
         if (!root.sheet-open) {
             keys.focus();
@@ -310,6 +312,8 @@ export component App inherits Window {
     /// is installed, so they are handed over as models.
     in property <CaptionsSheetData> captions;
     in property <[string]> caption-models;
+    /// The standalone caption-style gallery: complete looks, played live.
+    in property <CaptionGalleryData> caption-gallery;
     callback captions-closed();
     callback captions-voice-toggled(on: bool);
     callback captions-source-changed(index: int);
@@ -325,18 +329,12 @@ export component App inherits Window {
     callback captions-gemini-language-changed(index: int);
     callback captions-gemini-reveal-changed(index: int);
     callback captions-voxa-language-changed(index: int);
-    callback captions-motion-changed(index: int);
-    callback captions-apply-motion();
-    callback captions-speed-changed(index: int);
-    callback captions-intensity-changed(index: int);
-    callback captions-style-changed(index: int);
-    callback captions-category-changed(index: int);
     callback captions-sample-edited(text: string);
-    callback captions-apply-style();
-    callback captions-highlight-changed(index: int);
-    callback captions-apply-highlight();
-    callback captions-font-changed(index: int);
-    callback captions-apply-font();
+    callback captions-open-gallery();
+    callback captions-gallery-closed();
+    callback captions-gallery-category-changed(index: int);
+    callback captions-gallery-style-picked(index: int);
+    callback captions-gallery-sample-edited(text: string);
     callback captions-begin();
     callback captions-cancel();
     callback captions-import-srt();
@@ -725,18 +723,8 @@ export component App inherits Window {
             gemini-language-changed(index) => { root.captions-gemini-language-changed(index); }
             gemini-reveal-changed(index) => { root.captions-gemini-reveal-changed(index); }
             voxa-language-changed(index) => { root.captions-voxa-language-changed(index); }
-            motion-changed(index) => { root.captions-motion-changed(index); }
-            apply-motion => { root.captions-apply-motion(); }
-            speed-changed(index) => { root.captions-speed-changed(index); }
-            intensity-changed(index) => { root.captions-intensity-changed(index); }
-            style-changed(index) => { root.captions-style-changed(index); }
-            category-changed(index) => { root.captions-category-changed(index); }
             sample-edited(text) => { root.captions-sample-edited(text); }
-            apply-style => { root.captions-apply-style(); }
-            highlight-changed(index) => { root.captions-highlight-changed(index); }
-            apply-highlight => { root.captions-apply-highlight(); }
-            font-changed(index) => { root.captions-font-changed(index); }
-            apply-font => { root.captions-apply-font(); }
+            open-gallery => { root.captions-open-gallery(); }
             begin => { root.captions-begin(); }
             cancel => { root.captions-cancel(); }
             import-srt => { root.captions-import-srt(); }
@@ -955,6 +943,26 @@ export component App inherits Window {
         data: root.relink;
         relink-all => { root.relink-all(); }
         dismiss => { root.relink-dismiss(); }
+    }
+
+    // The caption-style gallery: complete looks, played live. A page of
+    // its own over everything, opened from the Captions sheet.
+    CaptionGallery {
+        fill: root.sheets-fill;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        inset-left: root.safe-area-insets.left;
+        inset-right: root.safe-area-insets.right;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        data: root.caption-gallery;
+
+        closed => { root.captions-gallery-closed(); }
+        category-changed(index) => { root.captions-gallery-category-changed(index); }
+        style-picked(index) => { root.captions-gallery-style-picked(index); }
+        sample-edited(text) => { root.captions-gallery-sample-edited(text); }
     }
 
     // A question before something is thrown away, over the workspace;

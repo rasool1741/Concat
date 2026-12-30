@@ -110,6 +110,11 @@ pub struct Preferences {
     /// The captions sheet's engine: "gemini", "voxa" (VoxaLocal's TinyASR),
     /// or the local transcriber when absent or anything else.
     pub captions_engine: Option<String>,
+    /// The caption-style engine's look chosen in the gallery, by its id
+    /// (`concat_caption_styles::Style::id`); absent is the engine's default
+    /// "sahar". Remembered for new captions and the next sheet.
+    #[serde(default)]
+    pub caption_style: Option<String>,
     /// The Gemini model chosen for captions. Not a secret; the API key is
     /// never kept here (see secret.rs).
     pub gemini_model: Option<String>,

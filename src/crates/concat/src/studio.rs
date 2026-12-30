@@ -664,6 +664,9 @@ pub struct Models {
     pub bar: Rc<VecModel<MenuItemData>>,
     /// The sheets' option lists: what is installed, and who can speak.
     pub caption_models: Rc<VecModel<SharedString>>,
+    /// The caption-style gallery's cards: one complete look each, kept as
+    /// a persistent model so a publish does not restart the cards' loops.
+    pub caption_styles: Rc<VecModel<crate::ui::CaptionStylePreview>>,
     pub speech_models: Rc<VecModel<SharedString>>,
     pub speech_model_details: Rc<VecModel<SharedString>>,
     pub speakers: Rc<VecModel<SharedString>>,
@@ -741,6 +744,7 @@ impl Models {
             menu: Rc::new(VecModel::default()),
             bar: Rc::new(VecModel::default()),
             caption_models: Rc::new(VecModel::default()),
+            caption_styles: Rc::new(VecModel::default()),
             speech_models: Rc::new(VecModel::default()),
             speech_model_details: Rc::new(VecModel::default()),
             speakers: Rc::new(VecModel::default()),
@@ -2249,6 +2253,7 @@ impl Studio {
         let languages = i18n::languages(&host.dirs);
         let recents = projects::recents(&host.dirs.config);
         let text_presets = presets::all(&host.dirs);
+        let captions = crate::panes::captions::CaptionsPane::with_saved(&prefs);
         let mut studio = Self {
             prefs,
             library: Default::default(),
@@ -2326,7 +2331,7 @@ impl Studio {
             title_blocks: HashMap::new(),
             drop: None,
             project_sheet: crate::panes::project::ProjectPane::default(),
-            captions: crate::panes::captions::CaptionsPane::default(),
+            captions,
             speech: crate::panes::speech::SpeechPane::with_saved(&host.dirs),
             sounds: crate::panes::sounds::SoundsPane::open(&host.dirs),
             source: None,
@@ -10869,6 +10874,11 @@ impl Studio {
                 .iter()
                 .map(|model| SharedString::from(model.name.as_str()))
                 .collect(),
+        );
+        sync(&models.caption_styles, self.captions.gallery_cards());
+        app.set_caption_gallery(
+            self.captions
+                .gallery_data(self, models.caption_styles.clone().into()),
         );
         app.set_captions(self.captions.data(self));
         let voices = installed(&self.settings.voices);

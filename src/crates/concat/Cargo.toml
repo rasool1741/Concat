@@ -150,6 +150,9 @@ concat-speech = { workspace = true, features = ["chatterbox"] }
 concat-gemini.workspace = true
 # VoxaLocal's TinyASR engine, in-process, as the third captions engine.
 concat-voxa.workspace = true
+# The independent caption-style engine: complete caption looks for the
+# gallery and the Captions sheet.
+concat-caption-styles.workspace = true
 # The Settings sheet's Automation page: the Concat API on a socket while the
 # window is open. JSON-RPC only; the gRPC feature stays with concat-cli.
 concat-server.workspace = true

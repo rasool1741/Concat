@@ -28,6 +28,9 @@ use concat_project::srt;
 use concat_speech::JobStage;
 use concat_speech::transcribe::Segment;
 
+use concat_caption_styles::{Category, Style, STYLES};
+
+use crate::caption_styles::{self as looks, Lighting};
 use crate::host::{on_ui_in_project, spawn_in_project};
 use crate::i18n::{t, tf};
 use crate::panes::Msg;
@@ -39,79 +42,13 @@ use crate::secret::{KeyStore, OsKeyStore};
 use crate::studio::Studio;
 use crate::ui::CaptionsSheetData;
 
-/// Where a caption sits, by the sheet's row: a frame-height fraction from
-/// the centre, positive down. Bottom, centre, top.
-const CAPTION_OFFSETS: [f64; 3] = [0.35, 0.0, -0.35];
-/// A caption's cap height by the sheet's row, as a fraction of the frame.
-const CAPTION_SIZES: [f64; 3] = [0.04, 0.05, 0.065];
-/// How many motions the sheet lists: none, fade, pop, slide, scale.
-const MOTIONS: usize = 8;
-/// The motions of the sheet's list, by the name `Effect::named` reads.
-const MOTION_NAMES: [&str; 8] = [
-    "none", "fade", "pop", "slide", "scale", "bounce", "elastic", "glitch",
-];
-/// Seconds a motion takes: slow, normal, fast.
-const SPEEDS: [f64; 3] = [0.6, 0.35, 0.2];
-/// How strong a motion is: soft, normal, strong.
-const STRENGTHS: [f64; 3] = [0.5, 1.0, 2.0];
-/// The colours the highlight layer can light a word in; the sheet's list
-/// is "none" and then these.
-/// The faces the sheet offers, Persian and then Latin: the family as the
-/// text engine knows it, the weight it is set in, and the name shown. All
-/// are bundled with the app. A style never changes the face; this row does.
-const FONTS: [(&str, f64, &str); 35] = [
-    ("Noto Sans Arabic UI", 700.0, "Noto Sans Arabic UI"),
-    ("Vazirmatn", 700.0, "وزیرمتن"),
-    ("Estedad", 700.0, "استعداد"),
-    ("Vazirmatn", 900.0, "وزیرمتن سیاه"),
-    ("Lalezar", 400.0, "لاله‌زار"),
-    ("Shabnam", 700.0, "شبنم"),
-    ("Sahel", 900.0, "ساحل"),
-    ("Samim", 700.0, "صمیم"),
-    ("Parastoo", 700.0, "پرستو"),
-    ("Gandom", 400.0, "گندم"),
-    ("Tanha", 400.0, "تنها"),
-    ("Rakkas", 400.0, "رکاس"),
-    ("Aref Ruqaa", 700.0, "عارف رقعه"),
-    ("Lemonada", 700.0, "لمونادا"),
-    ("Katibeh", 400.0, "کتیبه"),
-    ("Mirza", 700.0, "میرزا"),
-    ("Changa ExtraBold", 800.0, "چنگا"),
-    ("Hanken Grotesk", 600.0, "Hanken Grotesk"),
-    ("Inter", 700.0, "Inter"),
-    ("Montserrat", 900.0, "Montserrat Black"),
-    ("Space Grotesk", 700.0, "Space Grotesk"),
-    ("Anton", 400.0, "Anton"),
-    ("Bangers", 400.0, "Bangers"),
-    ("Bebas Neue", 400.0, "Bebas Neue"),
-    ("Archivo Black", 400.0, "Archivo Black"),
-    ("DM Serif Display", 400.0, "DM Serif Display"),
-    ("Abril Fatface", 400.0, "Abril Fatface"),
-    ("Lobster", 400.0, "Lobster"),
-    ("Pacifico", 400.0, "Pacifico"),
-    ("Permanent Marker", 400.0, "Permanent Marker"),
-    ("Caveat Brush", 400.0, "Caveat Brush"),
-    ("Staatliches", 400.0, "Staatliches"),
-    ("Black Ops One", 400.0, "Black Ops One"),
-    ("Hammersmith One", 400.0, "Hammersmith One"),
-    ("Londrina Solid", 900.0, "Londrina Solid"),
-];
+/// The colours the rainbow lights words in, one after another; the engine's
+/// palette, kept here as the word layer wants owned strings.
+const RAINBOW: [&str; 7] = concat_caption_styles::RAINBOW;
 
-/// What a style lights: the spoken word's colour, or the rainbow's in turn,
-/// and the colour the longest word of each caption is kept in.
-#[derive(Default)]
-struct Lighting {
-    colour: Option<String>,
-    rainbow: bool,
-    keywords: Option<String>,
-}
-
-/// The colours the rainbow lights words in, one after another.
-const RAINBOW: [&str; 7] = [
-    "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#5ac8fa", "#5856d6", "#ff2d92",
-];
-
-const HIGHLIGHTS: [&str; 5] = ["#ffe600", "#3dff6e", "#5ef2ff", "#ff4fd8", "#ff9f1c"];
+/// Gemini's "highlight" reveal lights the spoken word in this default when
+/// the chosen style carries no word light of its own.
+const HIGHLIGHT_REVEAL_COLOUR: &str = "#ffe600";
 
 /// A rough speaking rate, for a script's timing and the speech sheet's
 /// estimate.
@@ -148,28 +85,17 @@ pub enum CaptionsMsg {
     VoxaLanguageChanged(i32),
     /// How the captions appear: the whole line, building, word by word, typed.
     GeminiRevealChanged(i32),
-    /// The motion row of the sheet.
-    MotionChanged(i32),
-    /// Give the captions lane that motion.
-    ApplyMotion,
-    /// The speed row of the motion: slow, normal, fast.
-    SpeedChanged(i32),
-    /// The strength row of the motion: soft, normal, strong.
-    IntensityChanged(i32),
-    /// The style row of the sheet.
-    StyleChanged(i32),
-    CategoryChanged(i32),
+    /// Open the standalone style gallery.
+    GalleryOpen,
+    /// Close the gallery, keeping whatever was picked.
+    GalleryClosed,
+    /// The shelf pill picked in the gallery: all, or one shelf.
+    GalleryCategoryChanged(i32),
+    /// A gallery card was clicked: its row in the filtered list. Picks
+    /// the whole style and dresses the captions lane in it at once.
+    StylePicked(i32),
+    /// The sample sentence being typed; shared by the sheet and gallery.
     SampleEdited(String),
-    /// Dress the captions lane in that style.
-    ApplyStyle,
-    /// The highlight row of the sheet.
-    HighlightChanged(i32),
-    /// The font row of the sheet.
-    FontChanged(i32),
-    /// Set the captions lane in that font.
-    ApplyFont,
-    /// Light the captions' words one at a time, in the sheet's colour.
-    ApplyHighlight,
     PlacementChanged(i32),
     SizeChanged(i32),
     /// Run the pass the sheet describes.
@@ -213,7 +139,6 @@ struct Subject {
 const WINDOW_SECONDS_PER_MB: f32 = 1.0 / 160.0;
 
 /// The captions sheet's state.
-#[derive(Default)]
 pub struct CaptionsPane {
     pub open: bool,
     /// "Use Sample Voice": the words come from [`Self::clip`]'s sound
@@ -238,26 +163,19 @@ pub struct CaptionsPane {
     pub gemini: GeminiState,
     /// The VoxaLocal engine's state.
     pub voxa: VoxaState,
-    /// 0 bottom, 1 centre, 2 top.
+    /// 0 bottom, 1 centre, 2 top; starts where the chosen style puts its
+    /// lines and can be moved from there.
     pub placement: usize,
-    /// 0 small, 1 medium, 2 large.
+    /// 0 small, 1 medium, 2 large; scales the chosen style's own size.
     pub size: usize,
-    /// Row of the motion list: none, fade, pop, slide, scale.
-    pub motion: usize,
-    /// Row of the speed list: slow, normal, fast.
-    pub speed: usize,
-    /// Row of the strength list: soft, normal, strong.
-    pub intensity: usize,
-    /// Row of the style list: the kept look, then the Text page's presets.
+    /// Row of the chosen complete style in the caption-style engine's list.
     pub style: usize,
-    /// Row of the category list: all, Persian, then the library's shelves.
+    /// Row of the gallery's shelf filter: 0 all, then the engine's shelves.
     pub category: usize,
     /// The words the preview shows; empty means the style's own sample.
     pub sample: String,
-    /// Row of the highlight list: none, then `HIGHLIGHTS`.
-    pub highlight: usize,
-    /// Row of the font list: automatic, then `FONTS`.
-    pub font: usize,
+    /// The gallery page is showing over the sheet.
+    pub gallery_open: bool,
     pub running: bool,
     /// How far the running transcription looks.
     pub pace: Pace,
@@ -269,7 +187,51 @@ pub struct CaptionsPane {
     timings: Timings,
 }
 
+impl Default for CaptionsPane {
+    fn default() -> Self {
+        let style = &STYLES[0];
+        Self {
+            open: false,
+            from_voice: false,
+            clip: None,
+            chosen_with: None,
+            text: String::new(),
+            model: 0,
+            engine: 0,
+            gemini: GeminiState::default(),
+            voxa: VoxaState::default(),
+            placement: style.placement,
+            size: 1,
+            style: 0,
+            category: 0,
+            sample: String::new(),
+            gallery_open: false,
+            running: false,
+            pace: Pace::default(),
+            message: String::new(),
+            subject: None,
+            timings: Timings::default(),
+        }
+    }
+}
+
 impl CaptionsPane {
+    /// A pane starting in the complete style last picked in the gallery,
+    /// with the sheet's placement row at that style's own; the engine's
+    /// default look when none was kept.
+    pub fn with_saved(prefs: &crate::prefs::Preferences) -> Self {
+        let mut pane = Self::default();
+        if let Some(style) = prefs
+            .caption_style
+            .as_deref()
+            .and_then(concat_caption_styles::find)
+        {
+            pane.style = concat_caption_styles::index_of(style.id).unwrap_or(0);
+            pane.placement = style.placement;
+        }
+        pane
+    }
+
     /// Applies one message. The studio is the rest of the window; while
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: CaptionsMsg, studio: &mut Studio) {
@@ -387,34 +349,13 @@ impl CaptionsPane {
                 self.gemini.reveal =
                     (index.max(0) as usize).min(gemini_captions::REVEALS.len() - 1);
             }
-            CaptionsMsg::MotionChanged(index) => {
-                self.motion = (index.max(0) as usize).min(MOTIONS - 1);
+            CaptionsMsg::GalleryOpen => self.gallery_open = true,
+            CaptionsMsg::GalleryClosed => self.gallery_open = false,
+            CaptionsMsg::GalleryCategoryChanged(index) => {
+                self.category = (index.max(0) as usize).min(Category::ALL.len());
             }
-            CaptionsMsg::ApplyMotion => self.apply_motion(studio),
-            CaptionsMsg::SpeedChanged(index) => {
-                self.speed = (index.max(0) as usize).min(SPEEDS.len() - 1);
-            }
-            CaptionsMsg::IntensityChanged(index) => {
-                self.intensity = (index.max(0) as usize).min(STRENGTHS.len() - 1);
-            }
-            CaptionsMsg::StyleChanged(index) => {
-                self.style = (index.max(0) as usize).min(style_ids(studio, self.category).len());
-            }
-            CaptionsMsg::CategoryChanged(index) => {
-                self.category = (index.max(0) as usize).min(CATEGORIES.len() - 1);
-                // The list under it is another list now.
-                self.style = 0;
-            }
+            CaptionsMsg::StylePicked(index) => self.pick_style(studio, index),
             CaptionsMsg::SampleEdited(text) => self.sample = text,
-            CaptionsMsg::ApplyStyle => self.apply_style(studio),
-            CaptionsMsg::HighlightChanged(index) => {
-                self.highlight = (index.max(0) as usize).min(HIGHLIGHTS.len());
-            }
-            CaptionsMsg::ApplyHighlight => self.apply_highlight(studio),
-            CaptionsMsg::FontChanged(index) => {
-                self.font = (index.max(0) as usize).min(FONTS.len());
-            }
-            CaptionsMsg::ApplyFont => self.apply_font(studio),
             CaptionsMsg::PlacementChanged(index) => {
                 self.placement = (index.max(0) as usize).min(2);
             }
@@ -478,20 +419,24 @@ impl CaptionsPane {
                         } else {
                             studio.apply(Command::Batch { commands });
                             studio.notify(&tf("captions.addedCaptions", &[&count]), false);
-                            if let Some(fx) = self.style_fx(studio) {
-                                self.give_style_fx(studio, &fx);
-                            } else if self.engine == 1
+                            let style = self.style();
+                            if self.engine == 1
                                 && self.gemini.reveal == gemini_captions::HIGHLIGHT_REVEAL
+                                && !style.lights_words()
                             {
-                                let colour = HIGHLIGHTS[self.highlight.saturating_sub(1)];
+                                // Gemini's own highlight reveal asked for a lit
+                                // spoken word; the style brought none, so give
+                                // it the one the reveal has always used.
                                 self.light_words(
                                     studio,
                                     Lighting {
-                                        colour: Some(colour.to_owned()),
+                                        colour: Some(HIGHLIGHT_REVEAL_COLOUR.to_owned()),
                                         ..Lighting::default()
                                     },
+                                    false,
                                 );
                             }
+                            self.dress(studio, style, false);
                         }
                     }
                     // Asked for: the sheet is already on its way down.
@@ -553,6 +498,7 @@ impl CaptionsPane {
         self.open = false;
         studio.apply(Command::Batch { commands });
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
+        self.dress(studio, self.style(), false);
     }
 
     /// Asks where to write the captions, offering the project's folder
@@ -739,23 +685,15 @@ impl CaptionsPane {
         }
     }
 
-    /// Gives every caption on the lane the sheet's motion: the selected
-    /// title's lane, or the busiest. Keys on the clips' own opacity, scale
-    /// and offset, one undo step, editable afterwards on the timeline.
-    fn apply_motion(&mut self, studio: &mut Studio) {
-        let effect = Effect::named(
-            MOTION_NAMES[self.motion.min(MOTIONS - 1)],
-            SPEEDS[self.speed.min(SPEEDS.len() - 1)],
-            STRENGTHS[self.intensity.min(STRENGTHS.len() - 1)],
-        );
-        self.give_motion(studio, effect);
+    /// The complete look the sheet is set in.
+    fn style(&self) -> &'static Style {
+        &STYLES[self.style.min(STYLES.len() - 1)]
     }
 
-    /// Gives every caption on the lane `effect`.
-    fn give_motion(&mut self, studio: &mut Studio, effect: Effect) {
+    /// Gives every caption on the lane `effect`; returns how many took it.
+    fn give_motion(&mut self, studio: &Studio, effect: Effect) -> usize {
         let Some(lane) = export_lane(studio) else {
-            self.message = t("captions.noCaptionsToExport");
-            return;
+            return 0;
         };
         let mut commands: Vec<Command> = Vec::new();
         let mut count = 0;
@@ -769,98 +707,125 @@ impl CaptionsPane {
             }
         }
         if commands.is_empty() {
+            return 0;
+        }
+        studio.apply(Command::Batch { commands });
+        count
+    }
+
+    /// Dresses the captions lane in `style`: its entrance motion and its
+    /// word light - or takes an earlier light off when the style carries
+    /// none. `report` is true only when a gallery card was clicked, so the
+    /// quiet restyle after adding or importing captions says nothing extra.
+    fn dress(&mut self, studio: &mut Studio, style: &'static Style, report: bool) {
+        self.give_motion(studio, looks::effect(style));
+        self.light_words(studio, looks::lighting(style), report);
+    }
+
+    /// A gallery card was clicked: its row in the filtered list names the
+    /// whole style. Remember it for new captions, move the sheet's
+    /// placement and size rows to the style's own starting points, and
+    /// dress the captions lane in it (text, motion and word light) when
+    /// there is one.
+    fn pick_style(&mut self, studio: &mut Studio, index: i32) {
+        let row = index.max(0) as usize;
+        let Some(style) = gallery_styles(self.category).get(row).copied() else {
+            return;
+        };
+        self.style = concat_caption_styles::index_of(style.id).unwrap_or(0);
+        self.placement = style.placement;
+        self.size = 1;
+        self.sample.clear();
+        studio.prefs.caption_style = Some(style.id.to_owned());
+        studio.prefs.save(&studio.host.dirs);
+        let base = looks::text_style(style, String::new(), self.size);
+        studio.ensure_font_for(&base.font_family);
+        self.apply_style_lane(studio, style, &base, true);
+    }
+
+    /// Dresses every caption on the lane in `style`: its face, paint,
+    /// plate and size from `base`, its placement offset, and then its
+    /// motion and word light. Each caption keeps its own words and timing.
+    fn apply_style_lane(
+        &mut self,
+        studio: &mut Studio,
+        style: &'static Style,
+        base: &TextStyle,
+        report: bool,
+    ) {
+        let offset_y = looks::offset_y(self.placement);
+        let Some(lane) = export_lane(studio) else {
+            return;
+        };
+        let mut commands: Vec<Command> = Vec::new();
+        let mut touched = 0usize;
+        for clip in studio.timeline().clips.iter() {
+            if clip.kind != ClipKind::Text
+                || clip.track_id != lane.track_id
+                || clip.name == caption_fx::HIGHLIGHT_NAME
+            {
+                continue;
+            }
+            let Some(own) = clip.text.as_ref() else {
+                continue;
+            };
+            let text = TextStyle {
+                content: own.content.clone(),
+                font_size: style.font_size(self.size),
+                max_width: 0.0,
+                max_height: 0.0,
+                ..base.clone()
+            };
+            commands.push(Command::UpdateClip {
+                clip_id: clip.id.clone(),
+                patch: concat_project::commands::ClipPatch {
+                    text: Some(Some(text)),
+                    ..concat_project::commands::ClipPatch::default()
+                },
+            });
+            commands.push(Command::SetClipTransform {
+                clip_id: clip.id.clone(),
+                scale: None,
+                offset_x: None,
+                offset_y: Some(offset_y),
+                rotation: None,
+                stretch_x: None,
+                stretch_y: None,
+            });
+            touched += 1;
+        }
+        if touched == 0 {
+            // Nothing on the lane yet: the pick is remembered as the look
+            // new captions start in, and the gallery's hint says so.
             return;
         }
         studio.apply(Command::Batch { commands });
-        studio.notify(&tf("captions.motionApplied", &[&count]), false);
-    }
-
-    /// The motion and word lighting of the style the sheet names, if it is
-    /// a caption style.
-    fn style_fx(&self, studio: &Studio) -> Option<crate::presets::CaptionFx> {
-        let ids = style_ids(studio, self.category);
-        let id = self.style.checked_sub(1).and_then(|row| ids.get(row))?;
-        studio
-            .text_presets
-            .iter()
-            .find(|held| &held.id == id)
-            .and_then(|preset| preset.caption.clone())
-    }
-
-    /// Gives the captions on the lane the style's motion and word lighting.
-    fn give_style_fx(&mut self, studio: &mut Studio, fx: &crate::presets::CaptionFx) {
-        self.give_motion(studio, Effect::named(&fx.motion, fx.seconds, fx.intensity));
-        if fx.active.is_some() || fx.rainbow || fx.keywords.is_some() {
-            self.light_words(
-                studio,
-                Lighting {
-                    colour: fx.active.clone(),
-                    rainbow: fx.rainbow,
-                    keywords: fx.keywords.clone(),
-                },
-            );
+        if report {
+            studio.notify(&tf("captions.styleApplied", &[&touched]), false);
         }
+        self.dress(studio, style, report);
     }
 
-    /// The look new captions are made in: the style the sheet names, or
-    /// the look the person kept, or nothing (the bundled face). A style
-    /// brings colours, outline, shadow and plate and never a face: the
-    /// face is the sheet's font row, or else the kept look's, or else the
-    /// Persian default.
+    /// The look new captions are made in: the chosen complete style of the
+    /// independent engine, its own face and size included and its size row
+    /// scaling that size. Captions hug their plate, so width and height
+    /// limits stay at zero and each clip fills in its own words.
     fn base_style(&self, studio: &mut Studio) -> Option<TextStyle> {
-        let ids = style_ids(studio, self.category);
-        let kept = studio.prefs.title_style.clone();
-        let mut style = match self
-            .style
-            .checked_sub(1)
-            .and_then(|row| ids.get(row))
-            .and_then(|id| studio.text_presets.iter().find(|held| &held.id == id))
-        {
-            Some(preset) => {
-                let mut style = preset.style.clone();
-                let (family, weight) = match &kept {
-                    Some(kept) => (kept.font_family.clone(), kept.font_weight),
-                    None => (FONTS[0].0.to_owned(), FONTS[0].1),
-                };
-                style.font_family = family;
-                style.font_weight = weight;
-                style
-            }
-            None if self.font > 0 => kept.unwrap_or_default(),
-            None => return kept,
-        };
-        if let Some((family, weight, _)) = self.font.checked_sub(1).and_then(|row| FONTS.get(row)) {
-            style.font_family = (*family).to_owned();
-            style.font_weight = *weight;
-        }
+        let style = looks::text_style(self.style(), String::new(), self.size);
         studio.ensure_font_for(&style.font_family);
         Some(style)
     }
 
-    /// The highlight layer: over each caption, the same words again in the
-    /// sheet's colour, one word at a time, each clip masked to its word.
-    /// Made of what the editor already has - a title, a rectangle mask,
-    /// a lane of its own - so the preview and the export draw it alike.
-    /// Any earlier layer is taken off first; "none" only does that.
-    fn apply_highlight(&mut self, studio: &mut Studio) {
-        let colour = self
-            .highlight
-            .checked_sub(1)
-            .and_then(|index| HIGHLIGHTS.get(index))
-            .map(|colour| (*colour).to_owned());
-        self.light_words(
-            studio,
-            Lighting {
-                colour,
-                ..Lighting::default()
-            },
-        );
-    }
-
-    /// [`Self::apply_highlight`] in a given colour; `None` takes the layer off.
-    fn light_words(&mut self, studio: &mut Studio, lighting: Lighting) {
+    /// Puts the word-light layer on the lane: the spoken word in
+    /// `lighting.colour` or the rainbow, the longest word in
+    /// `lighting.keywords`. Empty lighting takes any old layer off. `report`
+    /// is false for the quiet restyle that follows every new caption, true
+    /// when the gallery's card click is the one that asked.
+    fn light_words(&mut self, studio: &mut Studio, lighting: Lighting, report: bool) {
         let Some(lane) = export_lane(studio) else {
-            self.message = t("captions.noCaptionsToExport");
+            if report {
+                self.message = t("captions.noCaptionsToExport");
+            }
             return;
         };
         let old: Vec<String> = studio
@@ -877,7 +842,9 @@ impl CaptionsPane {
             });
         }
         if lighting.colour.is_none() && !lighting.rainbow && lighting.keywords.is_none() {
-            studio.notify(&t("captions.highlightRemoved"), false);
+            if report {
+                studio.notify(&t("captions.highlightRemoved"), false);
+            }
             return;
         }
         let (width, height) = studio.output_size();
@@ -985,104 +952,13 @@ impl CaptionsPane {
         }
         if words_lit == 0 {
             self.message = t("captions.highlightNothing");
-        } else if skipped > 0 {
+        } else if report && skipped > 0 {
             studio.notify(
                 &tf("captions.highlightSkipped", &[&words_lit, &skipped]),
                 false,
             );
-        } else {
+        } else if report {
             studio.notify(&tf("captions.highlightApplied", &[&words_lit]), false);
-        }
-    }
-
-    /// Sets every caption on the lane in the sheet's font, and changes
-    /// nothing else about them.
-    fn apply_font(&mut self, studio: &mut Studio) {
-        let Some(lane) = export_lane(studio) else {
-            self.message = t("captions.noCaptionsToExport");
-            return;
-        };
-        let Some((family, weight, _)) = self.font.checked_sub(1).and_then(|row| FONTS.get(row))
-        else {
-            return;
-        };
-        studio.ensure_font_for(family);
-        let mut commands: Vec<Command> = Vec::new();
-        for clip in studio.timeline().clips.iter() {
-            if clip.kind != ClipKind::Text
-                || clip.track_id != lane.track_id
-                || clip.name == caption_fx::HIGHLIGHT_NAME
-            {
-                continue;
-            }
-            let Some(own) = clip.text.as_ref() else {
-                continue;
-            };
-            commands.push(Command::UpdateClip {
-                clip_id: clip.id.clone(),
-                patch: concat_project::commands::ClipPatch {
-                    text: Some(Some(TextStyle {
-                        font_family: (*family).to_owned(),
-                        font_weight: *weight,
-                        ..own.clone()
-                    })),
-                    ..concat_project::commands::ClipPatch::default()
-                },
-            });
-        }
-        if commands.is_empty() {
-            return;
-        }
-        let count = commands.len();
-        studio.apply(Command::Batch { commands });
-        studio.notify(&tf("captions.fontApplied", &[&count]), false);
-    }
-
-    /// Dresses every caption on the lane in the sheet's style, keeping
-    /// each one's words and size.
-    fn apply_style(&mut self, studio: &mut Studio) {
-        let Some(lane) = export_lane(studio) else {
-            self.message = t("captions.noCaptionsToExport");
-            return;
-        };
-        let Some(base) = self.base_style(studio) else {
-            return;
-        };
-        let mut commands: Vec<Command> = Vec::new();
-        for clip in studio.timeline().clips.iter() {
-            if clip.kind != ClipKind::Text || clip.track_id != lane.track_id {
-                continue;
-            }
-            let Some(own) = clip.text.as_ref() else {
-                continue;
-            };
-            let mut style = TextStyle {
-                content: own.content.clone(),
-                font_size: own.font_size,
-                max_width: own.max_width,
-                max_height: own.max_height,
-                ..base.clone()
-            };
-            if self.font == 0 {
-                style.font_family = own.font_family.clone();
-                style.font_weight = own.font_weight;
-            }
-            commands.push(Command::UpdateClip {
-                clip_id: clip.id.clone(),
-                patch: concat_project::commands::ClipPatch {
-                    text: Some(Some(style)),
-                    ..concat_project::commands::ClipPatch::default()
-                },
-            });
-        }
-        if commands.is_empty() {
-            return;
-        }
-        let count = commands.len();
-        studio.apply(Command::Batch { commands });
-        studio.notify(&tf("captions.styleApplied", &[&count]), false);
-        if let Some(fx) = self.style_fx(studio) {
-            self.give_style_fx(studio, &fx);
         }
     }
 
@@ -1109,6 +985,8 @@ impl CaptionsPane {
         gemini.key_saved = OsKeyStore.load().is_ok_and(|key| key.is_some());
         gemini.status.clear();
         let voxa = std::mem::take(&mut self.voxa);
+        let style = self.style;
+        let placement = STYLES[style.min(STYLES.len() - 1)].placement;
         *self = CaptionsPane {
             open: true,
             from_voice,
@@ -1122,7 +1000,8 @@ impl CaptionsPane {
             gemini,
             voxa,
             model,
-            placement: 0,
+            style,
+            placement,
             size: 1,
             timings: std::mem::take(&mut self.timings),
             ..CaptionsPane::default()
@@ -1144,12 +1023,11 @@ impl CaptionsPane {
         )
     }
 
-    /// A caption's look, by the sheet's rows: where it sits and its size.
+    /// A caption's look, by the sheet's rows: where it sits (its own row,
+    /// seeded from the style) and its size (the style's own, scaled by the
+    /// size row).
     fn look(&self) -> (f64, f64) {
-        (
-            CAPTION_OFFSETS[self.placement.min(2)],
-            CAPTION_SIZES[self.size.min(2)],
-        )
+        (looks::offset_y(self.placement), self.style().font_size(self.size))
     }
 
     /// The script as titles, one after another from the playhead.
@@ -1174,6 +1052,7 @@ impl CaptionsPane {
         self.open = false;
         studio.apply(Command::Batch { commands });
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
+        self.dress(studio, self.style(), false);
     }
 
     /// Whether a key is saved, asked of the credential store.
@@ -1446,87 +1325,67 @@ impl CaptionsPane {
         );
     }
 
-    /// The sheet as Slint shows it.
-    /// What the sheet's preview card is told: the chosen style as the card
-    /// can draw it, and the motion it plays. The card is Slint text, a
-    /// close picture of the result; the export is the text engine's.
-    fn preview(&self, studio: &Studio) -> crate::ui::CaptionsPreview {
-        let ids = style_ids(studio, self.category);
-        let preset = self
-            .style
-            .checked_sub(1)
-            .and_then(|row| ids.get(row))
-            .and_then(|id| studio.text_presets.iter().find(|held| &held.id == id));
-        let kept = studio.prefs.title_style.clone();
-        let mut style = preset
-            .map(|held| held.style.clone())
-            .or_else(|| kept.clone())
-            .unwrap_or_default();
-        // A style never changes the face: the font row, else the kept look.
-        let (family, weight) = match (
-            self.font.checked_sub(1).and_then(|row| FONTS.get(row)),
-            &kept,
-        ) {
-            (Some((family, weight, _)), _) => ((*family).to_owned(), *weight),
-            (None, Some(kept)) => (kept.font_family.clone(), kept.font_weight),
-            (None, None) => (FONTS[0].0.to_owned(), FONTS[0].1),
-        };
-        style.font_family = family;
-        style.font_weight = weight;
-        let fx = preset.and_then(|held| held.caption.clone());
-        let text = if self.sample.trim().is_empty() {
-            "Hello · سلام دنیا".to_owned()
-        } else {
-            self.sample.clone()
-        };
-        let rtl = caption_fx::is_rtl(&text);
-        let mut words: Vec<slint::SharedString> = text
-            .split_whitespace()
-            .map(slint::SharedString::from)
-            .collect();
-        if rtl {
-            words.reverse();
-        }
-        let motion_name = fx
-            .as_ref()
-            .map_or(MOTION_NAMES[self.motion], |fx| fx.motion.as_str());
-        let motion = MOTION_NAMES
+    /// The preview the sheet and the gallery's big stage play for the
+    /// chosen style, with the sheet's placement and size rows and whatever
+    /// sample is typed. `slot` is the style's row on the gallery's current
+    /// shelf, or -1 when it is not on it.
+    fn preview(&self, slot: i32) -> crate::ui::CaptionStylePreview {
+        looks::preview(
+            self.style(),
+            self.placement.min(looks::OFFSETS.len() - 1),
+            self.size,
+            &self.sample,
+            slot,
+        )
+    }
+
+    /// The selected style's row on the filtered gallery list today, or -1
+    /// when it sits on another shelf.
+    fn selected_row(&self) -> i32 {
+        gallery_styles(self.category)
             .iter()
-            .position(|name| *name == motion_name || motion_name.starts_with(&format!("{name}-")))
-            .unwrap_or(0);
-        let lit = fx.as_ref().and_then(|fx| fx.active.clone()).or_else(|| {
-            self.highlight
-                .checked_sub(1)
-                .map(|row| HIGHLIGHTS[row].to_owned())
-        });
-        crate::ui::CaptionsPreview {
-            words: std::rc::Rc::new(slint::VecModel::from(words)).into(),
+            .position(|style| style.id == self.style().id)
+            .map_or(-1, |row| row as i32)
+    }
+
+    /// The gallery's cards for the current shelf: every style on it, each
+    /// at its own placement and Medium size, playing the typed sample (or
+    /// the style's own). `slot` is the card's row, which is what a click
+    /// sends back.
+    pub fn gallery_cards(&self) -> Vec<crate::ui::CaptionStylePreview> {
+        gallery_styles(self.category)
+            .into_iter()
+            .enumerate()
+            .map(|(slot, style)| {
+                looks::preview(style, style.placement, 1, &self.sample, slot as i32)
+            })
+            .collect()
+    }
+
+    /// The gallery page as Slint shows it. `cards` is the persistent card
+    /// model the studio keeps, so a publish does not restart the cards'
+    /// loops.
+    pub fn gallery_data(
+        &self,
+        studio: &Studio,
+        cards: slint::ModelRc<crate::ui::CaptionStylePreview>,
+    ) -> crate::ui::CaptionGalleryData {
+        let mut categories = vec![slint::SharedString::from(t("captions.catAll"))];
+        categories.extend(
+            Category::ALL
+                .iter()
+                .map(|category| looks::category_label(*category)),
+        );
+        let selected = self.selected_row();
+        crate::ui::CaptionGalleryData {
+            open: self.gallery_open,
+            categories: std::rc::Rc::new(slint::VecModel::from(categories)).into(),
+            category: self.category as i32,
+            cards,
+            selected,
+            current: self.preview(selected),
             sample: self.sample.as_str().into(),
-            font: style.font_family.as_str().into(),
-            weight: style.font_weight as i32,
-            colour: crate::format::colour_of(&style.color),
-            lit: lit.is_some(),
-            lit_colour: lit.as_deref().map_or(
-                slint::Color::from_argb_u8(0, 0, 0, 0),
-                crate::format::colour_of,
-            ),
-            rainbow: fx.as_ref().is_some_and(|fx| fx.rainbow),
-            stroke_colour: crate::format::colour_of(&style.stroke_color),
-            stroke: style.stroke_width as f32,
-            background: if style.background.is_empty() {
-                slint::Color::from_argb_u8(0, 0, 0, 0)
-            } else {
-                crate::format::colour_of(&style.background)
-            },
-            motion: motion as i32,
-            seconds: fx.as_ref().map_or(SPEEDS[self.speed], |fx| fx.seconds) as f32,
-            intensity: fx
-                .as_ref()
-                .map_or(STRENGTHS[self.intensity], |fx| fx.intensity) as f32,
-            rtl,
-            name: preset
-                .map_or(String::new(), |held| held.name.clone())
-                .into(),
+            has_captions: export_lane(studio).is_some(),
         }
     }
 
@@ -1622,73 +1481,9 @@ impl CaptionsPane {
                 slint::SharedString::from(t("captions.revealHighlight")),
             ]))
             .into(),
-            motion: self.motion as i32,
-            speed: self.speed as i32,
-            speeds: std::rc::Rc::new(slint::VecModel::from(vec![
-                slint::SharedString::from(t("captions.speedSlow")),
-                slint::SharedString::from(t("captions.speedNormal")),
-                slint::SharedString::from(t("captions.speedFast")),
-            ]))
-            .into(),
-            intensity: self.intensity as i32,
-            strengths: std::rc::Rc::new(slint::VecModel::from(vec![
-                slint::SharedString::from(t("captions.strengthSoft")),
-                slint::SharedString::from(t("captions.strengthNormal")),
-                slint::SharedString::from(t("captions.strengthStrong")),
-            ]))
-            .into(),
-            style: self.style as i32,
-            categories: std::rc::Rc::new(slint::VecModel::from(vec![
-                slint::SharedString::from(t("captions.catAll")),
-                slint::SharedString::from(t("captions.catPersian")),
-                slint::SharedString::from(t("captions.catSocial")),
-                slint::SharedString::from(t("captions.catWord")),
-                slint::SharedString::from(t("captions.catModern")),
-                slint::SharedString::from(t("captions.catMotion")),
-                slint::SharedString::from(t("captions.catCinematic")),
-                slint::SharedString::from(t("captions.catEducational")),
-            ]))
-            .into(),
-            category: self.category as i32,
-            preview: self.preview(studio),
-            highlight: self.highlight as i32,
-            font: self.font as i32,
-            fonts: std::rc::Rc::new(slint::VecModel::from({
-                let mut names = vec![slint::SharedString::from(t("captions.fontAuto"))];
-                names.extend(FONTS.iter().map(|face| slint::SharedString::from(face.2)));
-                names
-            }))
-            .into(),
-            highlights: std::rc::Rc::new(slint::VecModel::from(vec![
-                slint::SharedString::from(t("captions.highlightNone")),
-                slint::SharedString::from(t("captions.highlightYellow")),
-                slint::SharedString::from(t("captions.highlightGreen")),
-                slint::SharedString::from(t("captions.highlightCyan")),
-                slint::SharedString::from(t("captions.highlightPink")),
-                slint::SharedString::from(t("captions.highlightOrange")),
-            ]))
-            .into(),
-            styles: std::rc::Rc::new(slint::VecModel::from({
-                let mut names = vec![slint::SharedString::from(t("captions.styleKept"))];
-                names.extend(
-                    style_names(studio, self.category)
-                        .into_iter()
-                        .map(slint::SharedString::from),
-                );
-                names
-            }))
-            .into(),
-            motions: std::rc::Rc::new(slint::VecModel::from(vec![
-                slint::SharedString::from(t("captions.motionNone")),
-                slint::SharedString::from(t("captions.motionFade")),
-                slint::SharedString::from(t("captions.motionPop")),
-                slint::SharedString::from(t("captions.motionSlide")),
-                slint::SharedString::from(t("captions.motionScale")),
-                slint::SharedString::from(t("captions.motionBounce")),
-                slint::SharedString::from(t("captions.motionElastic")),
-                slint::SharedString::from(t("captions.motionGlitch")),
-            ]))
-            .into(),
+            preview: self.preview(self.selected_row()),
+            style_name: looks::style_name(self.style()),
+            sample: self.sample.as_str().into(),
         }
     }
 }
@@ -1891,57 +1686,16 @@ fn caption_clip(
     }
 }
 
-/// The shelves the style list can be narrowed to: row 0 is everything,
-/// row 1 the Persian looks, the rest the caption library's own shelves.
-const CATEGORIES: [&str; 8] = [
-    "",
-    "Persian",
-    "Social",
-    "Word",
-    "Modern",
-    "Motion",
-    "Cinematic",
-    "Educational",
-];
-
-/// The ids of the presets the sheet offers as styles, Persian ones first:
-/// that is the writing the subtitle tool is for. `category` is a row of
-/// [`CATEGORIES`].
-fn style_ids(studio: &Studio, category: usize) -> Vec<String> {
-    let shelf = CATEGORIES.get(category).copied().unwrap_or("");
-    let mut persian: Vec<String> = Vec::new();
-    let mut rest: Vec<String> = Vec::new();
-    for preset in &studio.text_presets {
-        if preset.id == "default" {
-            continue;
-        }
-        let fits = match shelf {
-            "" => true,
-            "Persian" => preset.language == "Persian",
-            other => preset
-                .caption
-                .as_ref()
-                .is_some_and(|fx| fx.category == other),
-        };
-        if !fits {
-            continue;
-        }
-        if preset.language == "Persian" {
-            persian.push(preset.id.clone());
-        } else {
-            rest.push(preset.id.clone());
-        }
-    }
-    persian.extend(rest);
-    persian
-}
-
-/// Their names, in the same order.
-fn style_names(studio: &Studio, category: usize) -> Vec<String> {
-    style_ids(studio, category)
+/// The styles the gallery shows on a shelf filter: row 0 is every style,
+/// row 1 the first shelf (Persian), and so on in [`Category::ALL`] order.
+/// The engine's order is kept.
+fn gallery_styles(category: usize) -> Vec<&'static Style> {
+    let shelf = category
+        .checked_sub(1)
+        .and_then(|index| Category::ALL.get(index).copied());
+    STYLES
         .iter()
-        .filter_map(|id| studio.text_presets.iter().find(|held| &held.id == id))
-        .map(|preset| preset.name.clone())
+        .filter(|style| shelf.is_none_or(|wanted| style.category == wanted))
         .collect()
 }
 

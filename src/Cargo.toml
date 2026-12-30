@@ -24,6 +24,7 @@ concat-text = { path = "crates/concat-text" }
 concat-vision = { path = "crates/concat-vision" }
 concat-gemini = { path = "crates/concat-gemini" }
 concat-voxa = { path = "crates/concat-voxa" }
+concat-caption-styles = { path = "crates/concat-caption-styles" }
 concat = { path = "crates/concat" }
 
 serde_json = "1"
