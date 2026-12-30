@@ -26,6 +26,18 @@ originate at https://huggingface.co/ggerganov/whisper.cpp (MIT); Concat
 mirrors them and downloads them on demand from that mirror, and never
 bundles them. See "The model mirror" below.
 
+## TinyASR (VoxaLocal's engine, GPL-3.0-or-later)
+
+The captions sheet's VoxaLocal engine embeds TinyASR, the pure-Rust
+Zipformer2 recognizer vendored from VoxaLocal
+(https://github.com/rasool1741/VoxaLocal, `src/crates/tinyasr`,
+GPL-3.0-or-later). Its licence text is kept in `src/crates/tinyasr/LICENSE`.
+Concat's own sources are AGPL-3.0-or-later, and section 13 of the GPL-3.0
+and AGPL-3.0 permits combining the two; the combined work is conveyed under
+the AGPL-3.0-or-later. The `en-fa.tzf` recognizer and `silero_vad.onnx`
+voice-activity model are read from the copy VoxaLocal installed on the
+machine, or from a `voxa-models` folder; Concat bundles neither.
+
 ## Slint (used under GPL-3.0-only)
 
 The `concat` crate (`src/crates/concat`) builds against

@@ -112,6 +112,8 @@
   "captions.transcribeClipVoice": "Stimme dieses Clips transkribieren",
   "captions.transcribing": "Wird transkribiert",
   "captions.typeWordsPutScreen": "Type the words to put on screen…",
+  "captions.voxaModelsMissing": "VoxaLocal's TinyASR models were not found. Install VoxaLocal once, or put en-fa.tzf and silero_vad.onnx (or their .gz files) in the voxa-models folder.",
+  "captions.voxaReady": "VoxaLocal's TinyASR models (en-fa) were found. The sound and the words stay on this computer.",
   "clipInspector.add": "Addieren",
   "clipInspector.analysis": "Analyse",
   "clipInspector.applyToAll": "Auf alle anwenden",

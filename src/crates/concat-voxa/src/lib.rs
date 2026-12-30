@@ -253,7 +253,7 @@ pub fn transcribe(
         .get(language)
         .map(|row| row.1)
         .unwrap_or(&["fa"]);
-    with_models(&files, threads, |models| {
+    let result = with_models(&files, threads, |models| {
         let total = pcm.len() as f32 / SAMPLE_RATE as f32;
         let mut words: Vec<tinyasr::Word> = Vec::new();
         let mut pieces = tinyasr::Transcription::new(models, &pcm, langs, BEAM);
@@ -277,7 +277,8 @@ pub fn transcribe(
             next: 1.0,
         });
         Ok(segments_of(&words))
-    })?
+    })?;
+    result
 }
 
 /// Groups TinyASR's timed words into caption segments, the way VoxaLocal
