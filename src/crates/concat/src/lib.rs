@@ -2039,6 +2039,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_captions_gemini_key_saved(on_window!(|state, key: SharedString| {
         state.handle(Msg::Captions(CaptionsMsg::GeminiKeySaved(key.to_string())));
     }));
+    app.on_captions_size_value_changed(on_window!(|state, value: f32| {
+        state.handle(Msg::Captions(CaptionsMsg::SizeValueChanged(value as f64)));
+    }));
+    app.on_captions_entrance_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::EntranceChanged(index)));
+    }));
+    app.on_captions_exit_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::ExitChanged(index)));
+    }));
     app.on_captions_gemini_key_cleared(on_window!(|state| {
         state.handle(Msg::Captions(CaptionsMsg::GeminiKeyCleared));
     }));

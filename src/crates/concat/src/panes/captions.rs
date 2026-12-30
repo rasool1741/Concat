@@ -98,6 +98,12 @@ pub enum CaptionsMsg {
     SampleEdited(String),
     PlacementChanged(i32),
     SizeChanged(i32),
+    /// The numeric size field, in percent of frame height.
+    SizeValueChanged(f64),
+    /// Entrance motion row in the engine's MOTIONS list.
+    EntranceChanged(i32),
+    /// Exit motion row in the engine's MOTIONS list.
+    ExitChanged(i32),
     /// Run the pass the sheet describes.
     Begin,
     Cancel,
@@ -168,6 +174,13 @@ pub struct CaptionsPane {
     pub placement: usize,
     /// 0 small, 1 medium, 2 large; scales the chosen style's own size.
     pub size: usize,
+    /// Actual cap height as a fraction of frame height: shown as a number
+    /// the user can type or scrub, independent of the size row above.
+    pub font_size: f64,
+    /// Row in the engine's motions: how the captions enter.
+    pub entrance: usize,
+    /// Row in the engine's motions: how the captions leave.
+    pub exit: usize,
     /// Row of the chosen complete style in the caption-style engine's list.
     pub style: usize,
     /// Row of the gallery's shelf filter: 0 all, then the engine's shelves.
@@ -202,6 +215,9 @@ impl Default for CaptionsPane {
             voxa: VoxaState::default(),
             placement: style.placement,
             size: 1,
+            font_size: style.size,
+            entrance: looks::motion_index(style.motion),
+            exit: looks::motion_index(style.exit_motion),
             style: 0,
             category: 0,
             sample: String::new(),
@@ -228,6 +244,9 @@ impl CaptionsPane {
         {
             pane.style = concat_caption_styles::index_of(style.id).unwrap_or(0);
             pane.placement = style.placement;
+            pane.font_size = style.size;
+            pane.entrance = looks::motion_index(style.motion);
+            pane.exit = looks::motion_index(style.exit_motion);
         }
         pane
     }
@@ -359,7 +378,25 @@ impl CaptionsPane {
             CaptionsMsg::PlacementChanged(index) => {
                 self.placement = (index.max(0) as usize).min(2);
             }
-            CaptionsMsg::SizeChanged(index) => self.size = (index.max(0) as usize).min(2),
+            CaptionsMsg::SizeChanged(index) => {
+                self.size = (index.max(0) as usize).min(2);
+                self.font_size = self.style().font_size(self.size);
+                self.apply_font_size(studio);
+            }
+            CaptionsMsg::SizeValueChanged(value) => {
+                self.font_size = (value / 100.0).clamp(0.01, 0.5);
+                self.apply_font_size(studio);
+            }
+            CaptionsMsg::EntranceChanged(index) => {
+                self.entrance = (index.max(0) as usize)
+                    .min(concat_caption_styles::MOTIONS.len() - 1);
+                self.apply_motion(studio);
+            }
+            CaptionsMsg::ExitChanged(index) => {
+                self.exit = (index.max(0) as usize)
+                    .min(concat_caption_styles::MOTIONS.len() - 1);
+                self.apply_motion(studio);
+            }
             CaptionsMsg::Begin => {
                 if self.from_voice && self.engine == 1 {
                     self.run_gemini(studio);
@@ -690,8 +727,9 @@ impl CaptionsPane {
         &STYLES[self.style.min(STYLES.len() - 1)]
     }
 
-    /// Gives every caption on the lane `effect`; returns how many took it.
-    fn give_motion(&mut self, studio: &mut Studio, effect: Effect) -> usize {
+    /// Gives every caption on the lane `effect` for its entrance and `exit`
+    /// for its exit; returns how many took it.
+    fn give_motion(&mut self, studio: &mut Studio, effect: Effect, exit: Effect) -> usize {
         let Some(lane) = export_lane(studio) else {
             return 0;
         };
@@ -702,7 +740,7 @@ impl CaptionsPane {
                 && clip.track_id == lane.track_id
                 && clip.name != caption_fx::HIGHLIGHT_NAME
             {
-                commands.extend(caption_fx::commands(clip, &effect));
+                commands.extend(caption_fx::commands_with_exit(clip, &effect, &exit));
                 count += 1;
             }
         }
@@ -718,8 +756,52 @@ impl CaptionsPane {
     /// none. `report` is true only when a gallery card was clicked, so the
     /// quiet restyle after adding or importing captions says nothing extra.
     fn dress(&mut self, studio: &mut Studio, style: &'static Style, report: bool) {
-        self.give_motion(studio, looks::effect(style));
+        self.give_motion(
+            studio,
+            looks::effect_named(style, looks::motion_name(self.entrance)),
+            looks::effect_named(style, looks::motion_name(self.exit)),
+        );
         self.light_words(studio, looks::lighting(style), report);
+    }
+
+    /// Applies only the entrance/exit choices to the captions lane, leaving
+    /// its face, plate and words as they are.
+    fn apply_motion(&mut self, studio: &mut Studio) {
+        let style = *self.style();
+        let entrance = looks::effect_named(&style, looks::motion_name(self.entrance));
+        let exit = looks::effect_named(&style, looks::motion_name(self.exit));
+        self.give_motion(studio, entrance, exit);
+    }
+
+    /// Applies the numeric size to every caption on the lane at once.
+    fn apply_font_size(&mut self, studio: &mut Studio) {
+        let Some(lane) = export_lane(studio) else {
+            return;
+        };
+        let mut commands: Vec<Command> = Vec::new();
+        for clip in studio.timeline().clips.iter() {
+            if clip.kind != ClipKind::Text
+                || clip.track_id != lane.track_id
+                || clip.name == caption_fx::HIGHLIGHT_NAME
+            {
+                continue;
+            }
+            let Some(own) = clip.text.as_ref() else {
+                continue;
+            };
+            let mut text = own.clone();
+            text.font_size = self.font_size;
+            commands.push(Command::UpdateClip {
+                clip_id: clip.id.clone(),
+                patch: concat_project::commands::ClipPatch {
+                    text: Some(Some(text)),
+                    ..concat_project::commands::ClipPatch::default()
+                },
+            });
+        }
+        if !commands.is_empty() {
+            studio.apply(Command::Batch { commands });
+        }
     }
 
     /// A gallery card was clicked: its row in the filtered list names the
@@ -735,10 +817,13 @@ impl CaptionsPane {
         self.style = concat_caption_styles::index_of(style.id).unwrap_or(0);
         self.placement = style.placement;
         self.size = 1;
+        self.font_size = style.size;
+        self.entrance = looks::motion_index(style.motion);
+        self.exit = looks::motion_index(style.exit_motion);
         self.sample.clear();
         studio.prefs.caption_style = Some(style.id.to_owned());
         studio.prefs.save(&studio.host.dirs);
-        let base = looks::text_style(style, String::new(), self.size);
+        let base = looks::text_style_at(style, String::new(), self.font_size);
         studio.ensure_font_for(&base.font_family);
         self.apply_style_lane(studio, style, &base, true);
     }
@@ -771,7 +856,7 @@ impl CaptionsPane {
             };
             let text = TextStyle {
                 content: own.content.clone(),
-                font_size: style.font_size(self.size),
+                font_size: self.font_size,
                 max_width: 0.0,
                 max_height: 0.0,
                 ..base.clone()
@@ -811,7 +896,7 @@ impl CaptionsPane {
     /// scaling that size. Captions hug their plate, so width and height
     /// limits stay at zero and each clip fills in its own words.
     fn base_style(&self, studio: &mut Studio) -> Option<TextStyle> {
-        let style = looks::text_style(self.style(), String::new(), self.size);
+        let style = looks::text_style_at(self.style(), String::new(), self.font_size);
         studio.ensure_font_for(&style.font_family);
         Some(style)
     }
@@ -1027,7 +1112,7 @@ impl CaptionsPane {
     /// seeded from the style) and its size (the style's own, scaled by the
     /// size row).
     fn look(&self) -> (f64, f64) {
-        (looks::offset_y(self.placement), self.style().font_size(self.size))
+        (looks::offset_y(self.placement), self.font_size)
     }
 
     /// The script as titles, one after another from the playhead.
@@ -1330,10 +1415,10 @@ impl CaptionsPane {
     /// sample is typed. `slot` is the style's row on the gallery's current
     /// shelf, or -1 when it is not on it.
     fn preview(&self, slot: i32) -> crate::ui::CaptionStylePreview {
-        looks::preview(
+        looks::preview_at(
             self.style(),
             self.placement.min(looks::OFFSETS.len() - 1),
-            self.size,
+            self.font_size,
             &self.sample,
             slot,
         )
@@ -1422,6 +1507,16 @@ impl CaptionsPane {
             model: self.model as i32,
             placement: self.placement as i32,
             size: self.size as i32,
+            font_size: (self.font_size * 100.0) as f32,
+            entrance: self.entrance as i32,
+            exit: self.exit as i32,
+            motions: std::rc::Rc::new(slint::VecModel::from(
+                concat_caption_styles::MOTIONS
+                    .iter()
+                    .map(|name| motion_label(name))
+                    .collect::<Vec<_>>(),
+            ))
+            .into(),
             running: self.running,
             progress: self.pace.floor,
             ceiling: self.pace.ceiling,
@@ -1486,6 +1581,25 @@ impl CaptionsPane {
             sample: self.sample.as_str().into(),
         }
     }
+}
+
+/// The interface name of one motion in the engine's list, spelled out in
+/// literal `t` calls so the locale inventory sees every key.
+fn motion_label(name: &str) -> slint::SharedString {
+    match name {
+        "none" => t("captions.motionNone"),
+        "fade" => t("captions.motionFade"),
+        "pop" => t("captions.motionPop"),
+        "slide" => t("captions.motionSlide"),
+        "scale" => t("captions.motionScale"),
+        "bounce" => t("captions.motionBounce"),
+        "elastic" => t("captions.motionElastic"),
+        "glitch" => t("captions.motionGlitch"),
+        "slide-left" => t("captions.motionSlideLeft"),
+        "slide-right" => t("captions.motionSlideRight"),
+        _ => t("captions.motionNone"),
+    }
+    .into()
 }
 
 /// Imported cues keep the file's timing, including captions shorter than

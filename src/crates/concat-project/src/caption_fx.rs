@@ -151,21 +151,80 @@ const MAX_SHARE: f64 = 0.45;
 /// properties are cleared, then the new ones are set, so applying an effect
 /// twice, or another in its place, leaves exactly one.
 pub fn commands(clip: &Clip, effect: &Effect) -> Vec<Command> {
-    let mut out: Vec<Command> = KEYED
+    let mut out = cleared(clip);
+    match *effect {
+        Effect::Fade { fade_in, fade_out } => {
+            motion_keys(
+                clip,
+                &Effect::Fade {
+                    fade_in,
+                    fade_out: 0.0,
+                },
+                End::In,
+                &mut out,
+            );
+            motion_keys(
+                clip,
+                &Effect::Fade {
+                    fade_in: 0.0,
+                    fade_out,
+                },
+                End::Out,
+                &mut out,
+            );
+        }
+        _ => motion_keys(clip, effect, End::In, &mut out),
+    }
+    out
+}
+
+/// The commands for a caption that enters with `entrance` and leaves with
+/// `exit`, each with its own type: the fade styles can fade in while sliding
+/// out, and any two choices of the sheet compose without one cancelling the
+/// other. Both windows are cleared first, so applying a pair twice leaves
+/// exactly one set of keys.
+pub fn commands_with_exit(clip: &Clip, entrance: &Effect, exit: &Effect) -> Vec<Command> {
+    let mut out = cleared(clip);
+    motion_keys(clip, entrance, End::In, &mut out);
+    motion_keys(clip, exit, End::Out, &mut out);
+    out
+}
+
+/// Whether a motion block plays at the start or the end of a caption.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum End {
+    In,
+    Out,
+}
+
+/// Removes every key this module could have put on the clip.
+fn cleared(clip: &Clip) -> Vec<Command> {
+    KEYED
         .iter()
         .filter(|property| clip.keys.iter().any(|key| key.property == **property))
         .map(|property| Command::ClearClipKeys {
             clip_id: clip.id.clone(),
             property: *property,
         })
-        .collect();
+        .collect()
+}
+
+/// One end of a caption's motion, keyed on opacity, scale and offset.
+/// `End::In` plays from the clip's first frame; `End::Out` mirrors the same
+/// look into its last frames, so choosing a motion for the exit has the
+/// same name as choosing one for the entrance.
+fn motion_keys(clip: &Clip, effect: &Effect, end: End, out: &mut Vec<Command>) {
     let duration = clip.duration.max(MIN_CLIP_DURATION);
     let share = |seconds: f64| (seconds.max(0.0) / duration).min(MAX_SHARE);
-    let mut key = |property: KeyProperty, at: f64, value: f64, ease: KeyEase| {
+    let at = |x: f64| match end {
+        End::In => x.clamp(0.0, 1.0),
+        End::Out => (1.0 - x).clamp(0.0, 1.0),
+    };
+    let key = |out: &mut Vec<Command>, property: KeyProperty, x: f64, value: f64, ease: KeyEase| {
         out.push(Command::SetClipKey {
             clip_id: clip.id.clone(),
             property,
-            at: at.clamp(0.0, 1.0),
+            at: at(x),
             value,
             ease,
         });
@@ -175,28 +234,39 @@ pub fn commands(clip: &Clip, effect: &Effect) -> Vec<Command> {
     match *effect {
         Effect::None => {}
         Effect::Fade { fade_in, fade_out } => {
-            let (a, b) = (share(fade_in), share(fade_out));
+            let span = match end {
+                End::In => fade_in,
+                End::Out => fade_out,
+            };
+            let a = share(span);
             if a > 0.0 {
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, a, opacity, KeyEase::LINEAR);
-            }
-            if b > 0.0 {
-                if a == 0.0 {
-                    key(KeyProperty::Opacity, 0.0, opacity, KeyEase::LINEAR);
-                }
-                key(KeyProperty::Opacity, 1.0 - b, opacity, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, 1.0, 0.0, KeyEase::LINEAR);
+                // x runs backwards for an exit, so x = 0 is the clip's end
+                // and x = a is where it starts leaving: zero there and
+                // opacity when the exit window opens.
+                key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                key(out, KeyProperty::Opacity, a, opacity, KeyEase::LINEAR);
             }
         }
         Effect::Pop { seconds, overshoot } => {
-            let end = share(seconds);
-            if end > 0.0 {
+            let span = share(seconds);
+            if span > 0.0 {
                 let over = 1.0 + overshoot.clamp(0.0, 0.5);
-                key(KeyProperty::Scale, 0.0, size * 0.6, KeyEase::OUT);
-                key(KeyProperty::Scale, end * 0.65, size * over, KeyEase::OUT);
-                key(KeyProperty::Scale, end, size, KeyEase::IN_OUT);
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, end * 0.4, opacity, KeyEase::LINEAR);
+                match end {
+                    End::In => {
+                        key(out, KeyProperty::Scale, 0.0, size * 0.6, KeyEase::OUT);
+                        key(out, KeyProperty::Scale, span * 0.65, size * over, KeyEase::OUT);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::IN_OUT);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.4, opacity, KeyEase::LINEAR);
+                    }
+                    End::Out => {
+                        key(out, KeyProperty::Scale, 0.0, size * 0.6, KeyEase::IN);
+                        key(out, KeyProperty::Scale, span * 0.55, size * over, KeyEase::OUT);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::OUT);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.5, opacity, KeyEase::LINEAR);
+                    }
+                }
             }
         }
         Effect::Slide {
@@ -204,8 +274,8 @@ pub fn commands(clip: &Clip, effect: &Effect) -> Vec<Command> {
             from,
             distance,
         } => {
-            let end = share(seconds);
-            if end > 0.0 {
+            let span = share(seconds);
+            if span > 0.0 {
                 let d = distance.clamp(0.0, 1.0);
                 let (property, base, start) = match from {
                     Direction::Left => (KeyProperty::OffsetX, clip.offset_x, clip.offset_x - d),
@@ -213,56 +283,86 @@ pub fn commands(clip: &Clip, effect: &Effect) -> Vec<Command> {
                     Direction::Up => (KeyProperty::OffsetY, clip.offset_y, clip.offset_y - d),
                     Direction::Down => (KeyProperty::OffsetY, clip.offset_y, clip.offset_y + d),
                 };
-                key(property, 0.0, start, KeyEase::OUT);
-                key(property, end, base, KeyEase::OUT);
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, end * 0.7, opacity, KeyEase::LINEAR);
+                match end {
+                    End::In => {
+                        key(out, property, 0.0, start, KeyEase::OUT);
+                        key(out, property, span, base, KeyEase::OUT);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.7, opacity, KeyEase::LINEAR);
+                    }
+                    End::Out => {
+                        key(out, property, 0.0, start, KeyEase::IN);
+                        key(out, property, span * 0.7, base, KeyEase::IN);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.35, opacity, KeyEase::LINEAR);
+                    }
+                }
             }
         }
         Effect::Bounce { seconds, intensity } => {
-            let end = share(seconds);
-            if end > 0.0 {
+            let span = share(seconds);
+            if span > 0.0 {
                 let k = intensity.clamp(0.1, 3.0);
-                // Large, then under its size, then over by less, then home.
-                let steps = [
-                    (0.0, 1.0 + 0.35 * k),
-                    (0.35, 1.0 - 0.18 * k),
-                    (0.6, 1.0 + 0.08 * k),
-                    (0.8, 1.0 - 0.03 * k),
-                    (1.0, 1.0),
-                ];
-                for (at, factor) in steps {
-                    key(KeyProperty::Scale, end * at, size * factor, KeyEase::IN_OUT);
+                match end {
+                    End::In => {
+                        let steps = [
+                            (0.0, 1.0 + 0.35 * k),
+                            (0.35, 1.0 - 0.18 * k),
+                            (0.6, 1.0 + 0.08 * k),
+                            (0.8, 1.0 - 0.03 * k),
+                            (1.0, 1.0),
+                        ];
+                        for (x, factor) in steps {
+                            key(out, KeyProperty::Scale, span * x, size * factor, KeyEase::IN_OUT);
+                        }
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.25, opacity, KeyEase::LINEAR);
+                    }
+                    End::Out => {
+                        key(out, KeyProperty::Scale, 0.0, size * 0.6, KeyEase::IN);
+                        key(out, KeyProperty::Scale, span * 0.5, size * (1.0 + 0.12 * k), KeyEase::IN_OUT);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::IN_OUT);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.45, opacity, KeyEase::LINEAR);
+                    }
                 }
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, end * 0.25, opacity, KeyEase::LINEAR);
             }
         }
         Effect::Elastic { seconds, intensity } => {
-            let end = share(seconds);
-            if end > 0.0 {
+            let span = share(seconds);
+            if span > 0.0 {
                 let k = intensity.clamp(0.1, 3.0);
-                let steps = [
-                    (0.0, 0.5),
-                    (0.3, 1.0 + 0.25 * k),
-                    (0.5, 1.0 - 0.12 * k),
-                    (0.7, 1.0 + 0.06 * k),
-                    (0.85, 1.0 - 0.02 * k),
-                    (1.0, 1.0),
-                ];
-                for (at, factor) in steps {
-                    key(KeyProperty::Scale, end * at, size * factor, KeyEase::OUT);
+                match end {
+                    End::In => {
+                        let steps = [
+                            (0.0, 0.5),
+                            (0.3, 1.0 + 0.25 * k),
+                            (0.5, 1.0 - 0.12 * k),
+                            (0.7, 1.0 + 0.06 * k),
+                            (0.85, 1.0 - 0.02 * k),
+                            (1.0, 1.0),
+                        ];
+                        for (x, factor) in steps {
+                            key(out, KeyProperty::Scale, span * x, size * factor, KeyEase::OUT);
+                        }
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.2, opacity, KeyEase::LINEAR);
+                    }
+                    End::Out => {
+                        key(out, KeyProperty::Scale, 0.0, size * 0.5, KeyEase::IN);
+                        key(out, KeyProperty::Scale, span * 0.3, size * 0.92, KeyEase::IN_OUT);
+                        key(out, KeyProperty::Scale, span * 0.6, size * (1.0 + 0.16 * k), KeyEase::OUT);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::IN_OUT);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.4, opacity, KeyEase::LINEAR);
+                    }
                 }
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, end * 0.2, opacity, KeyEase::LINEAR);
             }
         }
         Effect::Glitch { seconds, intensity } => {
-            let end = share(seconds);
-            if end > 0.0 {
+            let span = share(seconds);
+            if span > 0.0 {
                 let d = 0.02 * intensity.clamp(0.1, 3.0);
-                // Jumps, never glides: a straight line between near keys
-                // is a jump at this speed.
                 let steps = [
                     (0.0, -d),
                     (0.2, d * 1.5),
@@ -271,37 +371,51 @@ pub fn commands(clip: &Clip, effect: &Effect) -> Vec<Command> {
                     (0.8, -d * 0.25),
                     (1.0, 0.0),
                 ];
-                for (at, shift) in steps {
-                    key(
-                        KeyProperty::OffsetX,
-                        end * at,
-                        clip.offset_x + shift,
-                        KeyEase::LINEAR,
-                    );
+                match end {
+                    End::In => {
+                        for (x, shift) in steps {
+                            key(out, KeyProperty::OffsetX, span * x, clip.offset_x + shift, KeyEase::LINEAR);
+                        }
+                        key(out, KeyProperty::Scale, 0.0, size * 1.08, KeyEase::LINEAR);
+                        key(out, KeyProperty::Scale, span * 0.5, size * 0.97, KeyEase::LINEAR);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.1, opacity, KeyEase::LINEAR);
+                    }
+                    End::Out => {
+                        for (x, shift) in steps {
+                            key(out, KeyProperty::OffsetX, span * x, clip.offset_x + shift, KeyEase::LINEAR);
+                        }
+                        key(out, KeyProperty::Scale, 0.0, size * 1.08, KeyEase::LINEAR);
+                        key(out, KeyProperty::Scale, span * 0.5, size * 0.97, KeyEase::LINEAR);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.45, opacity, KeyEase::LINEAR);
+                    }
                 }
-                key(KeyProperty::Scale, 0.0, size * 1.08, KeyEase::LINEAR);
-                key(KeyProperty::Scale, end * 0.5, size * 0.97, KeyEase::LINEAR);
-                key(KeyProperty::Scale, end, size, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, end * 0.1, opacity, KeyEase::LINEAR);
             }
         }
         Effect::Scale { seconds, from } => {
-            let end = share(seconds);
-            if end > 0.0 {
-                key(
-                    KeyProperty::Scale,
-                    0.0,
-                    size * from.clamp(0.1, 1.0),
-                    KeyEase::OUT,
-                );
-                key(KeyProperty::Scale, end, size, KeyEase::OUT);
-                key(KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
-                key(KeyProperty::Opacity, end * 0.7, opacity, KeyEase::LINEAR);
+            let span = share(seconds);
+            if span > 0.0 {
+                let to = size * from.clamp(0.1, 1.0);
+                match end {
+                    End::In => {
+                        key(out, KeyProperty::Scale, 0.0, to, KeyEase::OUT);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::OUT);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.7, opacity, KeyEase::LINEAR);
+                    }
+                    End::Out => {
+                        key(out, KeyProperty::Scale, 0.0, to, KeyEase::IN);
+                        key(out, KeyProperty::Scale, span, size, KeyEase::IN);
+                        key(out, KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR);
+                        key(out, KeyProperty::Opacity, span * 0.4, opacity, KeyEase::LINEAR);
+                    }
+                }
             }
         }
     }
-    out
 }
 
 /// How words or letters appear.
@@ -624,6 +738,49 @@ mod tests {
         assert!((opacity[1].0 - 0.1).abs() < 1e-9 && opacity[1].1 == 1.0);
         assert!((opacity[2].0 - 0.8).abs() < 1e-9 && opacity[2].1 == 1.0);
         assert_eq!(opacity[3], (1.0, 0.0));
+    }
+
+    #[test]
+    fn an_entrance_and_an_exit_are_laid_down_side_by_side() {
+        let (mut editor, id) = editor_with_clip(4.0);
+        let clip = editor.project().active().clip(&id).expect("clip").clone();
+        for command in commands_with_exit(
+            &clip,
+            &Effect::Fade {
+                fade_in: 0.4,
+                fade_out: 0.4,
+            },
+            &Effect::Slide {
+                seconds: 0.4,
+                from: Direction::Right,
+                distance: 0.1,
+            },
+        ) {
+            editor.apply(command).expect("applies");
+        }
+        let opacity = keys(&editor, &id, KeyProperty::Opacity);
+        assert_eq!(opacity.len(), 4);
+        assert_eq!(opacity[0], (0.0, 0.0));
+        assert!((opacity[1].0 - 0.1).abs() < 1e-9 && opacity[1].1 == 1.0);
+        assert!((opacity[2].0 - 0.965).abs() < 1e-9 && opacity[2].1 == 1.0);
+        assert_eq!(opacity[3], (1.0, 0.0));
+        let x = keys(&editor, &id, KeyProperty::OffsetX);
+        assert_eq!(x.len(), 2);
+        assert!((x[0].0 - 0.93).abs() < 1e-9 && x[0].1 == clip.offset_x);
+        assert!((x[1].1 - (clip.offset_x + 0.1)).abs() < 1e-9);
+        // Choosing None for the exit leaves the entrance alone.
+        let clip = editor.project().active().clip(&id).expect("clip").clone();
+        for command in commands_with_exit(
+            &clip,
+            &Effect::Fade {
+                fade_in: 0.4,
+                fade_out: 0.4,
+            },
+            &Effect::None,
+        ) {
+            editor.apply(command).expect("applies");
+        }
+        assert_eq!(keys(&editor, &id, KeyProperty::Opacity).len(), 2);
     }
 
     #[test]

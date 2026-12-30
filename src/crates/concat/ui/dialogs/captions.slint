@@ -7,6 +7,7 @@ import { Glyph, Icon } from "../icons.slint";
 import { Button, CopyChip, DialogRow, DialogSection, Field, Modal, Progress } from "../primitives/modal.slint";
 import { SegmentedControl } from "../primitives/segmented-control.slint";
 import { Select } from "../primitives/select.slint";
+import { NumberField } from "../primitives/number-field.slint";
 import { Switch } from "../inspector/controls.slint";
 import { CaptionStylePreview, CaptionStyleCard } from "caption-style.slint";
 
@@ -46,6 +47,12 @@ export struct CaptionsSheetData {
     placement: int,
     /// 0 Small, 1 Medium, 2 Large
     size: int,
+    /// Actual cap height as a percent of frame height, typed or scrubbed.
+    font-size: float,
+    /// Entrance and exit rows in the motion list.
+    entrance: int,
+    exit: int,
+    motions: [string],
     running: bool,
     /// 0 the local transcriber, 1 Gemini, 2 VoxaLocal.
     engine: int,
@@ -107,6 +114,9 @@ export component CaptionsDialog inherits Modal {
     callback model-changed(index: int);
     callback placement-changed(index: int);
     callback size-changed(index: int);
+    callback size-value-changed(value: float);
+    callback entrance-changed(index: int);
+    callback exit-changed(index: int);
     callback engine-changed(index: int);
     callback gemini-key-saved(key: string);
     callback gemini-key-cleared();
@@ -415,6 +425,37 @@ export component CaptionsDialog inherits Modal {
                     options: [I18n.t("common.small"), I18n.t("common.medium"), I18n.t("common.large")];
                     current: root.data.size;
                     changed(index) => { root.size-changed(index); }
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("captions.sizeNumber");
+                NumberField {
+                    value: root.data.font-size;
+                    minimum: 1;
+                    maximum: 50;
+                    step: 0.5;
+                    precision: 1;
+                    suffix: "%";
+                    changed(value) => { root.size-value-changed(value); }
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("captions.entrance");
+                Select {
+                    options: root.data.motions;
+                    current: root.data.entrance;
+                    changed(index) => { root.entrance-changed(index); }
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("captions.exit");
+                Select {
+                    options: root.data.motions;
+                    current: root.data.exit;
+                    changed(index) => { root.exit-changed(index); }
                 }
             }
 

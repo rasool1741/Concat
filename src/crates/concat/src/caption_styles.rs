@@ -74,6 +74,116 @@ pub fn style_name(style: &Style) -> SharedString {
         "lesson" => t("captions.style.lesson"),
         "keyterm" => t("captions.style.keyterm"),
         "news" => t("captions.style.news"),
+        "ts-ada" => t("captions.style.tsAda"),
+        "ts-anya" => t("captions.style.tsAnya"),
+        "ts-apollo" => t("captions.style.tsApollo"),
+        "ts-aris" => t("captions.style.tsAris"),
+        "ts-bean" => t("captions.style.tsBean"),
+        "ts-boba" => t("captions.style.tsBoba"),
+        "ts-cleo" => t("captions.style.tsCleo"),
+        "ts-cora" => t("captions.style.tsCora"),
+        "ts-dot" => t("captions.style.tsDot"),
+        "ts-edie" => t("captions.style.tsEdie"),
+        "ts-elio" => t("captions.style.tsElio"),
+        "ts-enzo" => t("captions.style.tsEnzo"),
+        "ts-ezra" => t("captions.style.tsEzra"),
+        "ts-freya" => t("captions.style.tsFreya"),
+        "ts-hugo" => t("captions.style.tsHugo"),
+        "ts-iris" => t("captions.style.tsIris"),
+        "ts-ivo" => t("captions.style.tsIvo"),
+        "ts-ivy" => t("captions.style.tsIvy"),
+        "ts-juno" => t("captions.style.tsJuno"),
+        "ts-kel" => t("captions.style.tsKel"),
+        "ts-lena" => t("captions.style.tsLena"),
+        "ts-levi" => t("captions.style.tsLevi"),
+        "ts-lewis" => t("captions.style.tsLewis"),
+        "ts-loki" => t("captions.style.tsLoki"),
+        "ts-luca" => t("captions.style.tsLuca"),
+        "ts-luna" => t("captions.style.tsLuna"),
+        "ts-lyra" => t("captions.style.tsLyra"),
+        "ts-maren" => t("captions.style.tsMaren"),
+        "ts-margo" => t("captions.style.tsMargo"),
+        "ts-milo" => t("captions.style.tsMilo"),
+        "ts-mira" => t("captions.style.tsMira"),
+        "ts-miso" => t("captions.style.tsMiso"),
+        "ts-naya" => t("captions.style.tsNaya"),
+        "ts-nina" => t("captions.style.tsNina"),
+        "ts-noor" => t("captions.style.tsNoor"),
+        "ts-nova" => t("captions.style.tsNova"),
+        "ts-nyx" => t("captions.style.tsNyx"),
+        "ts-otto" => t("captions.style.tsOtto"),
+        "ts-pastor" => t("captions.style.tsPastor"),
+        "ts-pepper" => t("captions.style.tsPepper"),
+        "ts-pico" => t("captions.style.tsPico"),
+        "ts-pippa" => t("captions.style.tsPippa"),
+        "ts-remi" => t("captions.style.tsRemi"),
+        "ts-ren" => t("captions.style.tsRen"),
+        "ts-rhea" => t("captions.style.tsRhea"),
+        "ts-sara" => t("captions.style.tsSara"),
+        "ts-selene" => t("captions.style.tsSelene"),
+        "ts-sol" => t("captions.style.tsSol"),
+        "ts-suki" => t("captions.style.tsSuki"),
+        "ts-tala" => t("captions.style.tsTala"),
+        "ts-theo" => t("captions.style.tsTheo"),
+        "ts-tito" => t("captions.style.tsTito"),
+        "ts-vera" => t("captions.style.tsVera"),
+        "ts-vida" => t("captions.style.tsVida"),
+        "ts-yuki" => t("captions.style.tsYuki"),
+        "ts-ziggy" => t("captions.style.tsZiggy"),
+        "sub-bounce" => t("captions.style.subBounce"),
+        "sub-colorful" => t("captions.style.subColorful"),
+        "sub-explosive" => t("captions.style.subExplosive"),
+        "sub-fade" => t("captions.style.subFade"),
+        "sub-fire" => t("captions.style.subFire"),
+        "sub-glitch" => t("captions.style.subGlitch"),
+        "sub-glowing" => t("captions.style.subGlowing"),
+        "sub-lightning" => t("captions.style.subLightning"),
+        "sub-neon" => t("captions.style.subNeon"),
+        "sub-rotating" => t("captions.style.subRotating"),
+        "sub-shake" => t("captions.style.subShake"),
+        "sub-three-dish" => t("captions.style.subThreeDish"),
+        "sub-tilt-shift" => t("captions.style.subTiltShift"),
+        "sub-typewriter" => t("captions.style.subTypewriter"),
+        "sub-waving" => t("captions.style.subWaving"),
+        "sub-zoom" => t("captions.style.subZoom"),
+        "th-pop" => t("captions.style.thPop"),
+        "th-karaoke" => t("captions.style.thKaraoke"),
+        "th-kinetic-01" => t("captions.style.thKinetic01"),
+        "th-kinetic-02" => t("captions.style.thKinetic02"),
+        "th-hustle" => t("captions.style.thHustle"),
+        "th-grape" => t("captions.style.thGrape"),
+        "th-beast" => t("captions.style.thBeast"),
+        "th-poppin" => t("captions.style.thPoppin"),
+        "th-aarit" => t("captions.style.thAarit"),
+        "th-soft-ai" => t("captions.style.thSoftAi"),
+        "th-gaming-stream" => t("captions.style.thGamingStream"),
+        "th-simple-one-word" => t("captions.style.thSimpleOneWord"),
+        "th-podcast" => t("captions.style.thPodcast"),
+        "kit-karaoke-fill" => t("captions.style.kitKaraokeFill"),
+        "kit-kinetic-slam" => t("captions.style.kitKineticSlam"),
+        "kit-pill-karaoke" => t("captions.style.kitPillKaraoke"),
+        "kit-weight-shift" => t("captions.style.kitWeightShift"),
+        "kit-neon-glow" => t("captions.style.kitNeonGlow"),
+        "kit-editorial-emphasis" => t("captions.style.kitEditorialEmphasis"),
+        "kit-pop-highlight" => t("captions.style.kitPopHighlight"),
+        "kit-highlight-box" => t("captions.style.kitHighlightBox"),
+        "kit-bounce-kit" => t("captions.style.kitBounceKit"),
+        "kit-one-word" => t("captions.style.kitOneWord"),
+        "kit-pop-in" => t("captions.style.kitPopIn"),
+        "cap-word-highlight" => t("captions.style.capWordHighlight"),
+        "cap-karaoke" => t("captions.style.capKaraoke"),
+        "cap-typewriter" => t("captions.style.capTypewriter"),
+        "cap-bounce" => t("captions.style.capBounce"),
+        "cap-wave" => t("captions.style.capWave"),
+        "cap-glow" => t("captions.style.capGlow"),
+        "cap-typewriter-erase" => t("captions.style.capTypewriterErase"),
+        "cap-pill" => t("captions.style.capPill"),
+        "cap-flicker" => t("captions.style.capFlicker"),
+        "cap-highlighter" => t("captions.style.capHighlighter"),
+        "cap-blur" => t("captions.style.capBlur"),
+        "cap-rainbow" => t("captions.style.capRainbow"),
+        "cap-scale" => t("captions.style.capScale"),
+        "cap-spotlight" => t("captions.style.capSpotlight"),
         _ => return SharedString::from(style.id),
     }
     .into()
@@ -97,7 +207,31 @@ pub fn category_label(category: concat_caption_styles::Category) -> SharedString
 
 /// The entrance motion the style carries, its time and strength included.
 pub fn effect(style: &Style) -> Effect {
-    Effect::named(style.motion, style.motion_seconds, style.motion_intensity)
+    effect_named(style, style.motion)
+}
+
+/// The exit motion the style carries by default.
+pub fn exit_effect(style: &Style) -> Effect {
+    effect_named(style, style.exit_motion)
+}
+
+/// One of [`concat_caption_styles::MOTIONS`] at this style's own speed and
+/// strength: what the sheet's entrance and exit buttons hand back.
+pub fn effect_named(style: &Style, name: &str) -> Effect {
+    Effect::named(name, style.motion_seconds, style.motion_intensity)
+}
+
+/// The picker row of a motion name, or 0 (`none`) when unknown.
+pub fn motion_index(name: &str) -> usize {
+    concat_caption_styles::MOTIONS
+        .iter()
+        .position(|candidate| *candidate == name)
+        .unwrap_or(0)
+}
+
+/// The motion name at a picker row, clamped to the list.
+pub fn motion_name(row: usize) -> &'static str {
+    concat_caption_styles::MOTIONS[row.min(concat_caption_styles::MOTIONS.len() - 1)]
 }
 
 /// The style's motion as the preview card's code: 0 none, 1 fade, 2 pop,
@@ -123,10 +257,17 @@ pub fn motion_code(name: &str) -> i32 {
 /// Captions hug their plate instead of taking a fixed box, so the width and
 /// height limits stay zero (the words are wrapped when they are cut).
 pub fn text_style(style: &Style, content: String, size_row: usize) -> TextStyle {
+    text_style_at(style, content, style.font_size(size_row))
+}
+
+/// The title style at an explicit cap height as a fraction of frame height:
+/// what the sheet's numeric size field writes, independent of Small / Medium /
+/// Large. `font_size` is clamped to the title engine's usable range.
+pub fn text_style_at(style: &Style, content: String, font_size: f64) -> TextStyle {
     TextStyle {
         content,
         font_family: style.font_family.to_owned(),
-        font_size: style.font_size(size_row),
+        font_size: font_size.clamp(0.01, 0.5),
         font_weight: style.font_weight,
         italic: style.italic,
         color: style.colour.to_owned(),
@@ -166,6 +307,18 @@ pub fn preview(
     style: &Style,
     placement: usize,
     size_row: usize,
+    typed_sample: &str,
+    slot: i32,
+) -> crate::ui::CaptionStylePreview {
+    preview_at(style, placement, style.font_size(size_row), typed_sample, slot)
+}
+
+/// The same preview card at an explicit cap height, so typing a number in
+/// the sheet's size field moves the live card too.
+pub fn preview_at(
+    style: &Style,
+    placement: usize,
+    font_size: f64,
     typed_sample: &str,
     slot: i32,
 ) -> crate::ui::CaptionStylePreview {
@@ -213,7 +366,7 @@ pub fn preview(
         plate_radius: style.plate_radius as f32,
         pad_x: style.pad_x as f32,
         pad_y: style.pad_y as f32,
-        size: style.font_size(size_row) as f32,
+        size: font_size.clamp(0.01, 0.5) as f32,
         tracking: style.tracking as f32,
         motion: motion_code(style.motion),
         seconds: style.motion_seconds as f32,

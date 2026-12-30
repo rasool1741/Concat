@@ -321,6 +321,9 @@ export component App inherits Window {
     callback captions-model-changed(index: int);
     callback captions-placement-changed(index: int);
     callback captions-size-changed(index: int);
+    callback captions-size-value-changed(value: float);
+    callback captions-entrance-changed(index: int);
+    callback captions-exit-changed(index: int);
     callback captions-engine-changed(index: int);
     callback captions-gemini-key-saved(key: string);
     callback captions-gemini-key-cleared();
@@ -715,6 +718,9 @@ export component App inherits Window {
             model-changed(index) => { root.captions-model-changed(index); }
             placement-changed(index) => { root.captions-placement-changed(index); }
             size-changed(index) => { root.captions-size-changed(index); }
+            size-value-changed(value) => { root.captions-size-value-changed(value); }
+            entrance-changed(index) => { root.captions-entrance-changed(index); }
+            exit-changed(index) => { root.captions-exit-changed(index); }
             engine-changed(index) => { root.captions-engine-changed(index); }
             gemini-key-saved(key) => { root.captions-gemini-key-saved(key); }
             gemini-key-cleared => { root.captions-gemini-key-cleared(); }
