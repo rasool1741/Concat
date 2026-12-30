@@ -1,4 +1,7 @@
 name: Fork build (Android)
+# Fork-only rebuild trigger: this file is in the push paths filter, so a
+# source-only commit gets a phone build when the workflow cannot be
+# dispatched by hand. (Touch this line to rebuild.)
 
 # Builds Concat for Android and iOS and uploads one artifact per phone,
 # named like the desktop bundles from build-app.yml:
