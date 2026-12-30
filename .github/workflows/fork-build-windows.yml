@@ -1,7 +1,7 @@
 name: Fork build (Windows)
 # Fork-only rebuild trigger: this file is in the push paths filter, so a
 # source-only commit (like the VoxaLocal captions engine) gets a build when
-# the workflow cannot be dispatched by hand. (Touch this line to rebuild. Caption styles.)
+# the workflow cannot be dispatched by hand. (Touch this line to rebuild. Caption styles, fix give_motion.)
 
 # Builds Concat - the Slint window, `src/crates/concat` - for every
 # platform and architecture it ships on, each on a runner of that

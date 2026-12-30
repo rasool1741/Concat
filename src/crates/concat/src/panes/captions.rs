@@ -691,7 +691,7 @@ impl CaptionsPane {
     }
 
     /// Gives every caption on the lane `effect`; returns how many took it.
-    fn give_motion(&mut self, studio: &Studio, effect: Effect) -> usize {
+    fn give_motion(&mut self, studio: &mut Studio, effect: Effect) -> usize {
         let Some(lane) = export_lane(studio) else {
             return 0;
         };
