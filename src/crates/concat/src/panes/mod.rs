@@ -29,6 +29,7 @@ pub mod speech;
 pub mod start;
 pub mod timeline;
 pub mod voiceover;
+pub mod voxa_captions;
 
 /// One thing that happened, to one pane.
 #[derive(Debug)]

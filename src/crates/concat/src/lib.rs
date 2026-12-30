@@ -2053,6 +2053,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_captions_gemini_reveal_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::GeminiRevealChanged(index)));
     }));
+    app.on_captions_voxa_language_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::VoxaLanguageChanged(index)));
+    }));
     app.on_captions_motion_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::MotionChanged(index)));
     }));

@@ -107,8 +107,8 @@ pub struct Preferences {
     /// kept from a title by the Text panel's "Use for new titles"; its
     /// words are empty. None starts titles in the bundled face.
     pub title_style: Option<concat_project::model::TextStyle>,
-    /// The captions sheet's engine: "gemini", or the local transcriber when
-    /// absent or anything else.
+    /// The captions sheet's engine: "gemini", "voxa" (VoxaLocal's TinyASR),
+    /// or the local transcriber when absent or anything else.
     pub captions_engine: Option<String>,
     /// The Gemini model chosen for captions. Not a secret; the API key is
     /// never kept here (see secret.rs).

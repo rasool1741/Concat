@@ -148,6 +148,8 @@ concat-host = { workspace = true, features = ["gpu"] }
 concat-speech = { workspace = true, features = ["chatterbox"] }
 # The Gemini subtitle client (no decoder of its own: this crate reads the audio).
 concat-gemini.workspace = true
+# VoxaLocal's TinyASR engine, in-process, as the third captions engine.
+concat-voxa.workspace = true
 # The Settings sheet's Automation page: the Concat API on a socket while the
 # window is open. JSON-RPC only; the gRPC feature stays with concat-cli.
 concat-server.workspace = true

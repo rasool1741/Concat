@@ -158,8 +158,14 @@ export struct CaptionsSheetData {
     /// 0 Small, 1 Medium, 2 Large
     size: int,
     running: bool,
-    /// 0 the local transcriber, 1 Gemini.
+    /// 0 the local transcriber, 1 Gemini, 2 VoxaLocal.
     engine: int,
+    /// VoxaLocal: the TinyASR models were found on this machine.
+    voxa-ready: bool,
+    /// VoxaLocal: the speech languages offered, by their own names, and
+    /// the row chosen.
+    voxa-languages: [string],
+    voxa-language: int,
     /// Gemini: a key is saved in the system's credential store.
     gemini-key: bool,
     /// Gemini: a connection test is running.
@@ -235,6 +241,7 @@ export component CaptionsDialog inherits Modal {
     callback gemini-model-changed(index: int);
     callback gemini-language-changed(index: int);
     callback gemini-reveal-changed(index: int);
+    callback voxa-language-changed(index: int);
     callback motion-changed(index: int);
     callback apply-motion();
     callback speed-changed(index: int);
@@ -367,7 +374,7 @@ export component CaptionsDialog inherits Modal {
             DialogRow {
                 label: I18n.t("captions.engine");
                 SegmentedControl {
-                    options: [I18n.t("captions.engineLocal"), "Gemini"];
+                    options: [I18n.t("captions.engineLocal"), "Gemini", "VoxaLocal"];
                     current: root.data.engine;
                     changed(index) => { root.engine-changed(index); }
                 }
@@ -402,6 +409,38 @@ export component CaptionsDialog inherits Modal {
             if !root.data.ready: Text {
                 text: I18n.t("captions.downloadTranscriberModelFirst");
                 color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+        }
+
+        if !root.data.running && root.from-voice && root.data.engine == 2: DialogSection {
+            title: "VoxaLocal";
+
+            DialogRow {
+                label: I18n.t("common.audio");
+                Select {
+                    options: root.data.sources;
+                    current: root.data.source;
+                    placeholder: I18n.t("captions.noVoiceOnTimeline");
+                    enabled: root.data.sources.length > 0;
+                    changed(index) => { root.source-changed(index); }
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("captions.speechLanguage");
+                Select {
+                    options: root.data.voxa-languages;
+                    current: root.data.voxa-language;
+                    changed(index) => { root.voxa-language-changed(index); }
+                }
+            }
+
+            // Said before the run starts: everything stays on this machine.
+            Text {
+                text: root.data.voxa-ready ? I18n.t("captions.voxaReady") : I18n.t("captions.voxaModelsMissing");
+                color: root.data.voxa-ready ? Theme.fg-muted : Theme.fg-dim;
                 font-size: Theme.fs-sm;
                 wrap: word-wrap;
             }

@@ -112,6 +112,8 @@
   "captions.transcribeClipVoice": "پیاده‌سازی متن صدای این کلیپ",
   "captions.transcribing": "در حال رونویسی",
   "captions.typeWordsPutScreen": "متنی را که باید روی صفحه نمایش داده شود وارد کنید…",
+  "captions.voxaModelsMissing": "مدل‌های TinyASR مربوط به VoxaLocal پیدا نشد. یک‌بار VoxaLocal را نصب کنید، یا فایل‌های en-fa.tzf و silero_vad.onnx (یا نسخهٔ gz.) را در پوشهٔ voxa-models بگذارید.",
+  "captions.voxaReady": "مدل‌های TinyASR (en-fa) از VoxaLocal پیدا شد. صدا و متن روی همین کامپیوتر می‌مانند.",
   "clipInspector.add": "افزودن",
   "clipInspector.analysis": "تحلیل",
   "clipInspector.applyToAll": "اعمال روی همه",

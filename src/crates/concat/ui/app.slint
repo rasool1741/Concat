@@ -324,6 +324,7 @@ export component App inherits Window {
     callback captions-gemini-model-changed(index: int);
     callback captions-gemini-language-changed(index: int);
     callback captions-gemini-reveal-changed(index: int);
+    callback captions-voxa-language-changed(index: int);
     callback captions-motion-changed(index: int);
     callback captions-apply-motion();
     callback captions-speed-changed(index: int);
@@ -723,6 +724,7 @@ export component App inherits Window {
             gemini-model-changed(index) => { root.captions-gemini-model-changed(index); }
             gemini-language-changed(index) => { root.captions-gemini-language-changed(index); }
             gemini-reveal-changed(index) => { root.captions-gemini-reveal-changed(index); }
+            voxa-language-changed(index) => { root.captions-voxa-language-changed(index); }
             motion-changed(index) => { root.captions-motion-changed(index); }
             apply-motion => { root.captions-apply-motion(); }
             speed-changed(index) => { root.captions-speed-changed(index); }

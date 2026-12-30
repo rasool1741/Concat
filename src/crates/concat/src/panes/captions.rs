@@ -34,6 +34,7 @@ use crate::panes::Msg;
 use crate::panes::gemini_captions::{self, GeminiState};
 use crate::panes::pace::{Pace, Stage, Timings};
 use crate::panes::settings::installed;
+use crate::panes::voxa_captions::{self, VoxaState};
 use crate::secret::{KeyStore, OsKeyStore};
 use crate::studio::Studio;
 use crate::ui::CaptionsSheetData;
@@ -131,7 +132,7 @@ pub enum CaptionsMsg {
     SourceChanged(i32),
     TextEdited(String),
     ModelChanged(i32),
-    /// 0 the local transcriber, 1 Gemini.
+    /// 0 the local transcriber, 1 Gemini, 2 VoxaLocal.
     EngineChanged(i32),
     /// A key typed in the sheet, to be kept in the credential store.
     GeminiKeySaved(String),
@@ -143,6 +144,8 @@ pub enum CaptionsMsg {
     GeminiTested(Result<Vec<String>, GeminiError>),
     GeminiModelChanged(i32),
     GeminiLanguageChanged(i32),
+    /// VoxaLocal's language row: Persian, English, or both.
+    VoxaLanguageChanged(i32),
     /// How the captions appear: the whole line, building, word by word, typed.
     GeminiRevealChanged(i32),
     /// The motion row of the sheet.
@@ -229,10 +232,12 @@ pub struct CaptionsPane {
     pub text: String,
     /// Row in the installed transcriber list.
     pub model: usize,
-    /// 0 the local transcriber, 1 Gemini.
+    /// 0 the local transcriber, 1 Gemini, 2 VoxaLocal.
     pub engine: usize,
     /// The Gemini engine's state.
     pub gemini: GeminiState,
+    /// The VoxaLocal engine's state.
+    pub voxa: VoxaState,
     /// 0 bottom, 1 centre, 2 top.
     pub placement: usize,
     /// 0 small, 1 medium, 2 large.
@@ -305,9 +310,13 @@ impl CaptionsPane {
             CaptionsMsg::TextEdited(text) => self.text = text,
             CaptionsMsg::ModelChanged(index) => self.model = index.max(0) as usize,
             CaptionsMsg::EngineChanged(index) => {
-                self.engine = (index.max(0) as usize).min(1);
+                self.engine = (index.max(0) as usize).min(2);
                 self.message.clear();
-                studio.prefs.captions_engine = (self.engine == 1).then(|| "gemini".to_owned());
+                studio.prefs.captions_engine = match self.engine {
+                    1 => Some("gemini".to_owned()),
+                    2 => Some("voxa".to_owned()),
+                    _ => None,
+                };
                 studio.prefs.save(&studio.host.dirs);
                 self.refresh_key();
             }
@@ -369,6 +378,11 @@ impl CaptionsPane {
                 studio.prefs.gemini_language = self.gemini.language_code().map(str::to_owned);
                 studio.prefs.save(&studio.host.dirs);
             }
+            CaptionsMsg::VoxaLanguageChanged(index) => {
+                self.voxa.language =
+                    (index.max(0) as usize).min(concat_voxa::LANGUAGES.len() - 1);
+                self.message.clear();
+            }
             CaptionsMsg::GeminiRevealChanged(index) => {
                 self.gemini.reveal =
                     (index.max(0) as usize).min(gemini_captions::REVEALS.len() - 1);
@@ -408,6 +422,8 @@ impl CaptionsPane {
             CaptionsMsg::Begin => {
                 if self.from_voice && self.engine == 1 {
                     self.run_gemini(studio);
+                } else if self.from_voice && self.engine == 2 {
+                    self.run_voxa(studio);
                 } else if self.from_voice {
                     self.run_sound(studio);
                 } else {
@@ -417,6 +433,9 @@ impl CaptionsPane {
             CaptionsMsg::Cancel => {
                 studio.host.transcriber.cancel();
                 if let Some(flag) = &self.gemini.cancel {
+                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                if let Some(flag) = &self.voxa.cancel {
                     flag.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 self.running = false;
@@ -1089,13 +1108,19 @@ impl CaptionsPane {
         gemini.choose_language(studio.prefs.gemini_language.as_deref());
         gemini.key_saved = OsKeyStore.load().is_ok_and(|key| key.is_some());
         gemini.status.clear();
+        let voxa = std::mem::take(&mut self.voxa);
         *self = CaptionsPane {
             open: true,
             from_voice,
             clip,
             chosen_with: studio.sole_selection(),
-            engine: usize::from(studio.prefs.captions_engine.as_deref() == Some("gemini")),
+            engine: match studio.prefs.captions_engine.as_deref() {
+                Some("gemini") => 1,
+                Some("voxa") => 2,
+                _ => 0,
+            },
             gemini,
+            voxa,
             model,
             placement: 0,
             size: 1,
@@ -1273,6 +1298,75 @@ impl CaptionsPane {
             |studio, _, _, result| {
                 studio.handle(Msg::Captions(CaptionsMsg::Finished(
                     result.map_err(|error| gemini_captions::say(&error)),
+                )));
+            },
+        );
+    }
+
+    /// The sheet's clip through VoxaLocal's TinyASR on a worker. The sound
+    /// stays on this computer; the words come back as the same segments
+    /// the local transcriber and Gemini make, so they land on the timeline
+    /// the same way.
+    fn run_voxa(&mut self, studio: &mut Studio) {
+        let Some(clip) = self
+            .subject_clip(studio, &sources(studio))
+            .and_then(|id| studio.clip(&id))
+            .cloned()
+        else {
+            self.message = t("captions.clipNoLongerTimeline");
+            return;
+        };
+        let Some(media) = studio.project().media_by_id(&clip.media_id).cloned() else {
+            self.message = t("captions.clipHasNoFile");
+            return;
+        };
+        if !voxa_captions::ready(&studio.host.dirs.data) {
+            self.message = t("captions.voxaModelsMissing");
+            return;
+        }
+        let source = concat_voxa::Source {
+            path: media.path.clone(),
+            audio_stream: clip.audio_stream,
+            source_start: clip.source_start,
+            window: clip.duration * clip.speed,
+        };
+        let dirs = voxa_captions::model_dirs(&studio.host.dirs.data);
+        let language = self.voxa.language.min(concat_voxa::LANGUAGES.len() - 1);
+        let windows = (source.window / 20.0).ceil().max(1.0) as f32;
+        self.pace = Pace::new(vec![
+            (Stage::Reading, 0.2 + source.window as f32 / 400.0),
+            (Stage::Loading, 0.6),
+            (Stage::Working, windows * 0.8),
+        ]);
+        self.subject = Some(Subject {
+            start: clip.start,
+            speed: clip.speed,
+            look: self.look(),
+            model: "voxalocal-en-fa".to_owned(),
+            windows,
+        });
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.voxa.cancel = Some(Arc::clone(&cancel));
+        self.running = true;
+        self.message.clear();
+        let epoch = crate::host::project_epoch();
+        spawn_in_project(
+            move || {
+                concat_voxa::transcribe(&source, language, &dirs, &cancel, move |stage| {
+                    on_ui_in_project(epoch, move |studio, _, _| {
+                        studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
+                    });
+                })
+            },
+            |studio, _, _, result| {
+                studio.handle(Msg::Captions(CaptionsMsg::Finished(
+                    result.map_err(|error| {
+                        if error == concat_voxa::NO_MODELS {
+                            t("captions.voxaModelsMissing")
+                        } else {
+                            error
+                        }
+                    }),
                 )));
             },
         );
@@ -1482,11 +1576,22 @@ impl CaptionsPane {
             .into(),
             ready: if self.engine == 1 {
                 self.gemini.key_saved
+            } else if self.engine == 2 {
+                voxa_captions::ready(&studio.host.dirs.data)
             } else {
                 !installed(&studio.settings.transcribers).is_empty()
             },
             message: self.message.as_str().into(),
             engine: self.engine as i32,
+            voxa_ready: voxa_captions::ready(&studio.host.dirs.data),
+            voxa_languages: std::rc::Rc::new(slint::VecModel::from(
+                concat_voxa::LANGUAGES
+                    .iter()
+                    .map(|language| slint::SharedString::from(language.0))
+                    .collect::<Vec<_>>(),
+            ))
+            .into(),
+            voxa_language: self.voxa.language as i32,
             gemini_key: self.gemini.key_saved,
             gemini_testing: self.gemini.testing,
             gemini_status: self.gemini.status.as_str().into(),
