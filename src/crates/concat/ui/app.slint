@@ -954,6 +954,10 @@ export component App inherits Window {
     // The caption-style gallery: complete looks, played live. A page of
     // its own over everything, opened from the Captions sheet.
     CaptionGallery {
+        // Above the Captions sheet itself. On a phone the sheets wrapper
+        // carries z: 1, which otherwise painted the gallery *under* the
+        // open Captions sheet: the page was open and completely hidden.
+        z: root.caption-gallery.open ? 10 : 0;
         fill: root.sheets-fill;
         inset-top: root.safe-area-insets.top;
         inset-bottom: root.safe-area-insets.bottom;

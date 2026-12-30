@@ -10,6 +10,7 @@ import { Select } from "../primitives/select.slint";
 import { NumberField } from "../primitives/number-field.slint";
 import { Switch } from "../inspector/controls.slint";
 import { CaptionStylePreview, CaptionStyleCard } from "caption-style.slint";
+import { PaneScroll } from "../workspace/pane.slint";
 
 // Captions: what the tray's Captions tool opens.
 //
@@ -162,7 +163,19 @@ export component CaptionsDialog inherits Modal {
     // Save: it is cleared the moment it is handed over.
     property <string> key-draft;
 
-    VerticalLayout {
+    // The body scrolls: on a phone the sheet is the screen, and the style
+    // rows, the script and the generate button together are taller than any
+    // phone. Without this the bottom of the sheet - and the button that
+    // starts a run - falls off the edge. A floating card on a desk still
+    // fits itself to the content, and only scrolls when the window is short.
+    PaneScroll {
+        vertical-stretch: 1;
+        finger: root.fill;
+        height: root.fill
+            ? Math.max(0px, root.height - root.inset-top - root.inset-bottom - 42px)
+            : Math.min(self.content-height,
+                Math.max(0px, root.height - root.inset-top - root.inset-bottom - 66px));
+
         if !root.data.running && !root.from-voice: DialogSection {
             first: true;
             title: I18n.t("common.script");

@@ -100,6 +100,9 @@ export component PaneScroll inherits Rectangle {
     /// finger has no wheel, and this is the sheet a phone reads its
     /// Settings in.
     in property <bool> finger;
+    /// The unclipped height of the column, for a sheet that fits itself to
+    /// its contents on a desk and scrolls inside the screen on a phone.
+    out property <length> content-height: content.preferred-height;
 
     // The offset is clamped on read rather than only on write, so a pane that
     // shrinks under the content — or content that gets shorter — cannot leave
