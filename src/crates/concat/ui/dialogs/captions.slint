@@ -130,6 +130,8 @@ export component CaptionsDialog inherits Modal {
     /// Open the standalone style gallery, where a complete look is chosen
     /// and applied in one click.
     callback open-gallery();
+    /// Open Settings on the Transcriber page, where a model is downloaded.
+    callback open-transcriber-settings();
     callback begin();
     callback cancel();
     callback import-srt();
@@ -294,11 +296,23 @@ export component CaptionsDialog inherits Modal {
                 }
             }
 
-            if !root.data.ready: Text {
-                text: I18n.t("captions.downloadTranscriberModelFirst");
-                color: Theme.fg-muted;
-                font-size: Theme.fs-sm;
-                wrap: word-wrap;
+            if !root.data.ready: VerticalLayout {
+                spacing: 6px;
+
+                Text {
+                    text: I18n.t("captions.downloadTranscriberModelFirst");
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs-sm;
+                    wrap: word-wrap;
+                }
+
+                // One press takes the phone to where the model lives,
+                // instead of leaving a generate button that never enables.
+                Button {
+                    label: I18n.t("captions.getTranscriberModel");
+                    glyph: Glyph.settings;
+                    clicked => { root.open-transcriber-settings(); }
+                }
             }
         }
 

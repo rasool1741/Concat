@@ -25,6 +25,7 @@
   "captions.couldNotWriteSubtitles": "نوشتن زیرنویس‌ها ممکن نبود: {0}",
   "captions.done": "تمام",
   "captions.downloadTranscriberModelFirst": "ابتدا یک مدل Transcriber را از «تنظیمات › Transcriber» دانلود کنید.",
+  "captions.getTranscriberModel": "باز کردن «تنظیمات › Transcriber»",
   "captions.engine": "موتور",
   "captions.engineLocal": "روی این کامپیوتر",
   "captions.entrance": "نوع ورود",

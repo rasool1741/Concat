@@ -293,6 +293,7 @@ export component App inherits Window {
     callback model-remove(id: string);
 
     callback open-settings();
+    callback open-transcriber-settings();
     callback export-clicked();
 
     /// The project sheet, opened from the Details panel.
@@ -731,6 +732,7 @@ export component App inherits Window {
             voxa-language-changed(index) => { root.captions-voxa-language-changed(index); }
             sample-edited(text) => { root.captions-sample-edited(text); }
             open-gallery => { root.captions-open-gallery(); }
+            open-transcriber-settings => { root.open-transcriber-settings(); }
             begin => { root.captions-begin(); }
             cancel => { root.captions-cancel(); }
             import-srt => { root.captions-import-srt(); }

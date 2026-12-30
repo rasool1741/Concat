@@ -25,6 +25,7 @@
   "captions.couldNotWriteSubtitles": "Could not write the subtitles: {0}",
   "captions.done": "Done",
   "captions.downloadTranscriberModelFirst": "Download a transcriber model in Settings › Transcriber first.",
+  "captions.getTranscriberModel": "Open Settings › Transcriber",
   "captions.engine": "Engine",
   "captions.engineLocal": "On this computer",
   "captions.entrance": "Entrance",

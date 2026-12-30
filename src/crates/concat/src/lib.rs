@@ -1725,6 +1725,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_open_settings(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::Open));
     }));
+    app.on_open_transcriber_settings(on_window!(|state| {
+        state.handle(Msg::Settings(SettingsMsg::Open));
+        state.handle(Msg::Settings(SettingsMsg::PageChanged(2)));
+    }));
     // The theme is one bool on the Theme global, and every colour in the
     // tree is a binding away from it; it is also remembered.
     app.on_settings_theme_changed({
